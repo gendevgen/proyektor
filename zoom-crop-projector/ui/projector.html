@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>ZoomCrop Output</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+      cursor: none;
+    }
+    canvas {
+      display: none;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="freezeCanvas"></canvas>
+  <script>
+    const canvas = document.getElementById("freezeCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function drawFrozen(payload) {
+      if (!payload || payload.blackout || !payload.active || !payload.data_url) {
+        canvas.style.display = "none";
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        canvas.width = vw;
+        canvas.height = vh;
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, vw, vh);
+
+        let sx = Math.max(0, payload.crop_x);
+        let sy = Math.max(0, payload.crop_y);
+        let sw = Math.max(1, Math.min(payload.crop_w, img.width - sx));
+        let sh = Math.max(1, Math.min(payload.crop_h, img.height - sy));
+
+        const srcAspect = sw / sh;
+        const dstAspect = vw / vh;
+
+        let dx = 0, dy = 0, dw = vw, dh = vh;
+
+        if (payload.scale_mode === "fit") {
+          if (srcAspect > dstAspect) {
+            dw = vw;
+            dh = vw / srcAspect;
+            dy = (vh - dh) / 2;
+          } else {
+            dh = vh;
+            dw = vh * srcAspect;
+            dx = (vw - dw) / 2;
+          }
+        } else if (payload.scale_mode === "fill") {
+          if (srcAspect > dstAspect) {
+            const targetSw = sh * dstAspect;
+            sx += (sw - targetSw) / 2;
+            sw = targetSw;
+          } else {
+            const targetSh = sw / dstAspect;
+            sy += (sh - targetSh) / 2;
+            sh = targetSh;
+          }
+        }
+
+        ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+        canvas.style.display = "block";
+      };
+      img.src = payload.data_url;
+    }
+
+    if (window.__TAURI__?.event?.listen) {
+      window.__TAURI__.event.listen("projector-overlay", (event) => {
+        drawFrozen(event.payload);
+      });
+    }
+  </script>
+</body>
+</html>

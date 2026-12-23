@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZoomCrop Projector — Panel Operator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>ZoomCrop Projector</h1>
+        <p class="subtitle">Mode DWM Ringan &bull; Khusus Proyektor Extend</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <span id="liveBadge" class="status-badge offline">STANDBY</span>
+      <button id="btnBlackout" class="btn btn-dark" title="Pintasan: Ctrl + B">
+        <span class="dot-sm"></span> Layar Hitam
+      </button>
+      <button id="btnFreeze" class="btn btn-dark" title="Pintasan: Ctrl + F">
+        Bekukan
+      </button>
+      <button id="btnToggleProjector" class="btn btn-primary" title="Pintasan: Ctrl + P">
+        Tampilkan di Proyektor
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Kolom Kiri: Pengaturan Layar, Sumber & Preset -->
+    <aside class="sidebar">
+      <!-- Bagian 1: Layar & Win+P Extend -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2>1. Layar &amp; Win + P</h2>
+          <button id="btnRefreshMonitors" class="btn-icon" title="Segarkan daftar monitor">&#x21bb;</button>
+        </div>
+
+        <button id="btnExtend" class="btn btn-accent full">
+          Aktifkan Extend (Win + P)
+        </button>
+
+        <div id="monitorWarning" class="notice hidden">
+          Hanya 1 layar terdeteksi. Hubungkan HDMI proyektor lalu klik <b>Aktifkan Extend</b>.
+        </div>
+
+        <label class="field-label" for="monitorSelect">Target Proyektor</label>
+        <select id="monitorSelect" class="input"></select>
+      </section>
+
+      <!-- Bagian 2: Jendela Sumber (Zoom) -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2>2. Jendela Sumber</h2>
+          <button id="btnRefreshWindows" class="btn-icon" title="Pindai ulang jendela terbuka">&#x21bb;</button>
+        </div>
+
+        <select id="windowSelect" class="input"></select>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkClientArea" />
+          <span>Hanya area dalam jendela (abaikan bingkai OS)</span>
+        </label>
+
+        <div class="btn-row">
+          <button id="btnRefreshPreview" class="btn btn-dark flex-1" title="Ctrl + R">
+            Segarkan Preview
+          </button>
+          <label class="checkbox-pill">
+            <input type="checkbox" id="chkAutoRefresh" />
+            <span>Auto 2d</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Bagian 3: Opsi Output Proyektor -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2>3. Output Proyektor</h2>
+        </div>
+
+        <label class="field-label">Mode Skala</label>
+        <div class="segmented" id="scaleModeGroup">
+          <button data-mode="fit" class="seg active">Fit</button>
+          <button data-mode="fill" class="seg">Fill</button>
+          <button data-mode="stretch" class="seg">Stretch</button>
+        </div>
+
+        <div class="slider-row">
+          <label for="opacityRange">Opasitas</label>
+          <span id="opacityValue">100%</span>
+        </div>
+        <input id="opacityRange" type="range" min="10" max="100" value="100" />
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkClickThrough" checked />
+          <span>Tembus klik (cursor tidak mengganggu proyektor)</span>
+        </label>
+      </section>
+
+      <!-- Bagian 4: Preset Tersimpan -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2>4. Preset Crop</h2>
+        </div>
+        <div class="preset-save-row">
+          <input id="presetName" class="input flex-1" placeholder="Nama preset (mis. Logo Gereja)" />
+          <button id="btnSavePreset" class="btn btn-dark">Simpan</button>
+        </div>
+        <div id="presetList" class="preset-list"></div>
+      </section>
+    </aside>
+
+    <!-- Kolom Kanan: Kanvas Interaktif Crop -->
+    <section class="stage-column">
+      <div class="stage-toolbar">
+        <div class="stage-info">
+          <span id="sourceDimText">Belum ada preview</span>
+          <span class="sep">&bull;</span>
+          <span id="cropDimText">Crop: 0 &times; 0 px</span>
+        </div>
+        <div class="stage-quick-actions">
+          <button id="btnZoomPreset" class="btn btn-sm btn-dark">Potong Bar Zoom</button>
+          <button id="btnResetCrop" class="btn btn-sm btn-dark">Reset Full</button>
+        </div>
+      </div>
+
+      <div class="stage-wrap" id="stageWrap">
+        <div id="stageEmpty" class="stage-empty">
+          <p class="empty-title">Pilih jendela Zoom di sebelah kiri</p>
+          <p class="empty-sub">Lalu tarik kotak merah untuk memilih tepat area yang akan tampil di proyektor.</p>
+        </div>
+
+        <div id="previewContainer" class="preview-container hidden">
+          <img id="previewImg" alt="Preview jendela sumber" draggable="false" />
+          <div class="dim-overlay" id="dimTop"></div>
+          <div class="dim-overlay" id="dimBottom"></div>
+          <div class="dim-overlay" id="dimLeft"></div>
+          <div class="dim-overlay" id="dimRight"></div>
+
+          <div id="cropBox" class="crop-box">
+            <div class="crop-label" id="cropBoxLabel">Area Proyektor</div>
+            <div class="handle nw" data-dir="nw"></div>
+            <div class="handle n" data-dir="n"></div>
+            <div class="handle ne" data-dir="ne"></div>
+            <div class="handle e" data-dir="e"></div>
+            <div class="handle se" data-dir="se"></div>
+            <div class="handle s" data-dir="s"></div>
+            <div class="handle sw" data-dir="sw"></div>
+            <div class="handle w" data-dir="w"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="coords-bar">
+        <div class="coord-field">
+          <label for="inX">X</label>
+          <input id="inX" type="number" min="0" value="0" />
+        </div>
+        <div class="coord-field">
+          <label for="inY">Y</label>
+          <input id="inY" type="number" min="0" value="0" />
+        </div>
+        <div class="coord-field">
+          <label for="inW">Lebar</label>
+          <input id="inW" type="number" min="16" value="1280" />
+        </div>
+        <div class="coord-field">
+          <label for="inH">Tinggi</label>
+          <input id="inH" type="number" min="16" value="720" />
+        </div>
+        <span class="shortcut-hint">Ctrl+P Proyektor &bull; Ctrl+B Hitam &bull; Ctrl+F Beku &bull; Ctrl+R Refresh</span>
+      </footer>
+
+      <div id="toast" class="toast hidden"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
