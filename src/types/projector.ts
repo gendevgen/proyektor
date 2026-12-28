@@ -52,4 +52,5 @@ export interface ProjectionStateMessage {
   monitorName: string;
   monitorWidth: number;
   monitorHeight: number;
+  disconnected?: boolean;
 }

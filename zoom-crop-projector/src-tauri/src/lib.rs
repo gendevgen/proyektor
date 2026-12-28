@@ -20,6 +20,7 @@ use win32_dwm::DwmProjectorState;
 struct AppState {
     dwm: Mutex<DwmProjectorState>,
     overlay_running: Arc<AtomicBool>,
+    projector_watchdog_running: Arc<AtomicBool>,
     overlay_config: Mutex<Option<ProjectionConfig>>,
     projector_live: Mutex<bool>,
 }
@@ -37,10 +38,17 @@ struct FreezePayload {
 }
 
 #[derive(Clone, Serialize)]
+struct ProjectorStatusPayload {
+    disconnected: bool,
+    click_through: bool,
+}
+
+#[derive(Clone, Serialize)]
 struct OverlaySyncPayload {
     source_width: i32,
     source_height: i32,
     crop: CropRect,
+    scale_mode: String,
     projector_live: bool,
     blackout: bool,
     frozen: bool,
@@ -68,6 +76,36 @@ fn scale_mode_name(mode: &ScaleMode) -> &'static str {
     }
 }
 
+fn check_projector_disconnected(target_monitor_id: &str) -> bool {
+    match win32_display::list_monitors() {
+        Ok(monitors) => {
+            let has_external = monitors.iter().any(|m| !m.is_primary);
+            let target_exists = monitors.iter().any(|m| m.id == target_monitor_id);
+            !has_external || !target_exists
+        }
+        Err(_) => true,
+    }
+}
+
+fn emit_overlay_sync(app: &AppHandle, cfg: &ProjectionConfig, projector_live: bool) {
+    if let Ok(rect) = win32_overlay::get_source_window_rect(cfg.source_hwnd, cfg.client_area_only) {
+        let _ = app.emit_to(
+            "crop_overlay",
+            "overlay-sync",
+            OverlaySyncPayload {
+                source_width: rect.width,
+                source_height: rect.height,
+                crop: cfg.crop.clone(),
+                scale_mode: scale_mode_name(&cfg.scale_mode).to_string(),
+                projector_live,
+                blackout: cfg.blackout,
+                frozen: cfg.frozen,
+                client_area_only: cfg.client_area_only,
+            },
+        );
+    }
+}
+
 fn stop_overlay_internal(app: &AppHandle, state: &AppState) {
     state.overlay_running.store(false, Ordering::SeqCst);
     if let Some(overlay_win) = app.get_webview_window("crop_overlay") {
@@ -77,6 +115,26 @@ fn stop_overlay_internal(app: &AppHandle, state: &AppState) {
         let _ = overlay_win.hide();
     }
     let _ = app.emit_to("main", "overlay-closed", ());
+}
+
+fn stop_projector_internal(app: &AppHandle, state: &AppState) {
+    state.projector_watchdog_running.store(false, Ordering::SeqCst);
+    if let Ok(mut dwm_guard) = state.dwm.lock() {
+        win32_dwm::unregister_thumbnail(&mut dwm_guard);
+    }
+    if let Some(proj_win) = app.get_webview_window("projector") {
+        let _ = proj_win.hide();
+    }
+    if let Ok(mut live) = state.projector_live.lock() {
+        *live = false;
+    }
+    if state.overlay_running.load(Ordering::SeqCst) {
+        if let Ok(cfg_guard) = state.overlay_config.lock() {
+            if let Some(cfg) = cfg_guard.as_ref() {
+                emit_overlay_sync(app, cfg, false);
+            }
+        }
+    }
 }
 
 #[tauri::command]
@@ -127,9 +185,23 @@ fn start_or_update_projector(
 
     let proj_hwnd = get_hwnd(&proj_win)?;
 
+    let disconnected = !monitors.iter().any(|m| !m.is_primary)
+        || !monitors.iter().any(|m| m.id == config.monitor_id);
+
+    // If projector is missing, force click-through OFF so user can always close the output window
+    let effective_click_through = config.click_through && !disconnected;
+
     win32_dwm::move_window_to_monitor(proj_hwnd, target_monitor)?;
     proj_win.show().map_err(|e| e.to_string())?;
-    win32_dwm::set_click_through(proj_hwnd, config.click_through)?;
+    win32_dwm::set_click_through(proj_hwnd, effective_click_through)?;
+
+    let _ = proj_win.emit(
+        "projector-status",
+        ProjectorStatusPayload {
+            disconnected,
+            click_through: effective_click_through,
+        },
+    );
 
     if config.frozen && !config.blackout {
         if let Ok(snap) =
@@ -185,23 +257,55 @@ fn start_or_update_projector(
         *cfg = Some(config.clone());
     }
 
-    // Keep floating crop overlay status buttons synced
+    // Monitor watchdog thread: detects sudden HDMI/projector loss and immediately unlocks the Close button
+    let was_watching = state.projector_watchdog_running.swap(true, Ordering::SeqCst);
+    if !was_watching {
+        let watching = state.projector_watchdog_running.clone();
+        let app_handle = app.clone();
+        let initial_disconnected = disconnected;
+
+        std::thread::spawn(move || {
+            let mut last_disconnected = initial_disconnected;
+            while watching.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(1000));
+                if !watching.load(Ordering::SeqCst) {
+                    break;
+                }
+
+                let (monitor_id, user_click_through) = app_handle
+                    .try_state::<AppState>()
+                    .and_then(|s| {
+                        s.overlay_config
+                            .lock()
+                            .ok()
+                            .and_then(|c| c.as_ref().map(|x| (x.monitor_id.clone(), x.click_through)))
+                    })
+                    .unwrap_or_else(|| (String::new(), true));
+
+                let now_disconnected = check_projector_disconnected(&monitor_id);
+                if now_disconnected != last_disconnected {
+                    last_disconnected = now_disconnected;
+                    let eff_ct = user_click_through && !now_disconnected;
+                    if let Some(pw) = app_handle.get_webview_window("projector") {
+                        if let Ok(ph) = get_hwnd(&pw) {
+                            let _ = win32_dwm::set_click_through(ph, eff_ct);
+                        }
+                        let _ = pw.emit(
+                            "projector-status",
+                            ProjectorStatusPayload {
+                                disconnected: now_disconnected,
+                                click_through: eff_ct,
+                            },
+                        );
+                    }
+                    let _ = app_handle.emit_to("main", "projector-disconnected", now_disconnected);
+                }
+            }
+        });
+    }
+
     if state.overlay_running.load(Ordering::SeqCst) {
-        if let Ok(rect) = win32_overlay::get_source_window_rect(config.source_hwnd, config.client_area_only) {
-            let _ = app.emit_to(
-                "crop_overlay",
-                "overlay-sync",
-                OverlaySyncPayload {
-                    source_width: rect.width,
-                    source_height: rect.height,
-                    crop: config.crop.clone(),
-                    projector_live: true,
-                    blackout: config.blackout,
-                    frozen: config.frozen,
-                    client_area_only: config.client_area_only,
-                },
-            );
-        }
+        emit_overlay_sync(&app, &config, true);
     }
 
     Ok(())
@@ -209,36 +313,14 @@ fn start_or_update_projector(
 
 #[tauri::command]
 fn stop_projector(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    if let Ok(mut dwm_guard) = state.dwm.lock() {
-        win32_dwm::unregister_thumbnail(&mut dwm_guard);
-    }
-    if let Some(proj_win) = app.get_webview_window("projector") {
-        let _ = proj_win.hide();
-    }
-    if let Ok(mut live) = state.projector_live.lock() {
-        *live = false;
-    }
-    if state.overlay_running.load(Ordering::SeqCst) {
-        if let Ok(cfg_guard) = state.overlay_config.lock() {
-            if let Some(cfg) = cfg_guard.as_ref() {
-                if let Ok(rect) = win32_overlay::get_source_window_rect(cfg.source_hwnd, cfg.client_area_only) {
-                    let _ = app.emit_to(
-                        "crop_overlay",
-                        "overlay-sync",
-                        OverlaySyncPayload {
-                            source_width: rect.width,
-                            source_height: rect.height,
-                            crop: cfg.crop.clone(),
-                            projector_live: false,
-                            blackout: false,
-                            frozen: false,
-                            client_area_only: cfg.client_area_only,
-                        },
-                    );
-                }
-            }
-        }
-    }
+    stop_projector_internal(&app, &state);
+    Ok(())
+}
+
+#[tauri::command]
+fn close_projector_from_output(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    stop_projector_internal(&app, &state);
+    let _ = app.emit_to("main", "projector-closed-from-output", ());
     Ok(())
 }
 
@@ -253,7 +335,17 @@ fn update_live_crop(
         .ok_or_else(|| "Jendela proyektor tidak ditemukan.".to_string())?;
     let proj_hwnd = get_hwnd(&proj_win)?;
 
-    win32_dwm::set_click_through(proj_hwnd, config.click_through)?;
+    let disconnected = check_projector_disconnected(&config.monitor_id);
+    let effective_click_through = config.click_through && !disconnected;
+    win32_dwm::set_click_through(proj_hwnd, effective_click_through)?;
+
+    let _ = proj_win.emit(
+        "projector-status",
+        ProjectorStatusPayload {
+            disconnected,
+            click_through: effective_click_through,
+        },
+    );
 
     if config.blackout || !config.frozen {
         let _ = proj_win.emit(
@@ -304,7 +396,6 @@ fn show_floating_crop(
     let rect = win32_overlay::get_source_window_rect(config.source_hwnd, config.client_area_only)?;
     let overlay_hwnd = get_hwnd(&overlay_win)?;
 
-    // Ensure full interactive region when opening
     win32_overlay::apply_overlay_region(overlay_hwnd, &[])?;
     win32_overlay::position_overlay_window(overlay_hwnd, &rect)?;
     overlay_win.show().map_err(|e| e.to_string())?;
@@ -320,6 +411,7 @@ fn show_floating_crop(
             source_width: rect.width,
             source_height: rect.height,
             crop: config.crop.clone(),
+            scale_mode: scale_mode_name(&config.scale_mode).to_string(),
             projector_live,
             blackout: config.blackout,
             frozen: config.frozen,
@@ -327,7 +419,6 @@ fn show_floating_crop(
         },
     );
 
-    // Spawn lightweight follower thread so the floating crop stays glued if Zoom moves/resizes
     let was_running = state.overlay_running.swap(true, Ordering::SeqCst);
     if !was_running {
         let running = state.overlay_running.clone();
@@ -345,7 +436,12 @@ fn show_floating_crop(
 
                 let (tracked_hwnd, tracked_client_only) = app_handle
                     .try_state::<AppState>()
-                    .and_then(|s| s.overlay_config.lock().ok().and_then(|c| c.as_ref().map(|x| (x.source_hwnd, x.client_area_only))))
+                    .and_then(|s| {
+                        s.overlay_config
+                            .lock()
+                            .ok()
+                            .and_then(|c| c.as_ref().map(|x| (x.source_hwnd, x.client_area_only)))
+                    })
                     .unwrap_or((source_hwnd, client_area_only));
 
                 match win32_overlay::get_source_window_rect(tracked_hwnd, tracked_client_only) {
@@ -361,7 +457,6 @@ fn show_floating_crop(
                         }
                     }
                     Err(_) => {
-                        // Source minimized or closed — temporarily hide overlay without destroying state
                         if let Some(ov) = app_handle.get_webview_window("crop_overlay") {
                             let _ = ov.hide();
                         }
@@ -433,7 +528,11 @@ fn update_crop_from_overlay(
 }
 
 #[tauri::command]
-fn overlay_quick_action(app: AppHandle, state: State<'_, AppState>, action: String) -> Result<(), String> {
+fn overlay_quick_action(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    action: String,
+) -> Result<(), String> {
     if action == "close_overlay" {
         stop_overlay_internal(&app, &state);
         return Ok(());
@@ -448,6 +547,7 @@ pub fn run() {
         .manage(AppState {
             dwm: Mutex::new(DwmProjectorState::default()),
             overlay_running: Arc::new(AtomicBool::new(false)),
+            projector_watchdog_running: Arc::new(AtomicBool::new(false)),
             overlay_config: Mutex::new(None),
             projector_live: Mutex::new(false),
         })
@@ -459,6 +559,7 @@ pub fn run() {
             start_or_update_projector,
             update_live_crop,
             stop_projector,
+            close_projector_from_output,
             show_floating_crop,
             hide_floating_crop,
             set_overlay_passthrough,
@@ -471,6 +572,7 @@ pub fn run() {
                     let app = window.app_handle();
                     if let Some(state) = app.try_state::<AppState>() {
                         state.overlay_running.store(false, Ordering::SeqCst);
+                        state.projector_watchdog_running.store(false, Ordering::SeqCst);
                         if let Ok(mut dwm_guard) = state.dwm.lock() {
                             win32_dwm::unregister_thumbnail(&mut dwm_guard);
                         }

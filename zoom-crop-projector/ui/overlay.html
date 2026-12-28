@@ -14,28 +14,62 @@
       user-select: none;
     }
 
-    /* Subtle translucent mask while adjusting crop (cleared in locked mode) */
+    /* Subtle translucent dim mask while adjusting */
     .dim {
       position: fixed;
-      background: rgba(0, 0, 0, 0.24);
+      background: rgba(0, 0, 0, 0.28);
       pointer-events: none;
     }
-    body.locked .dim {
-      display: none;
-    }
+    body.locked .dim { display: none; }
 
+    /* Modern Viewfinder Crop Box */
     .crop-box {
       position: fixed;
-      border: 3px solid #ff3b30;
+      border: 1.5px solid #ff3b30;
       box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65);
       cursor: move;
       touch-action: none;
     }
+    body.dragging .crop-box {
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 0 22px rgba(255, 59, 48, 0.35);
+    }
     body.locked .crop-box {
-      border-color: #22c55e;
+      border: 2px solid #22c55e;
       cursor: default;
       pointer-events: none;
+      box-shadow: none;
     }
+
+    /* Broadcast L-bracket corners */
+    .corner {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      pointer-events: none;
+      border-color: #ff3b30;
+      border-style: solid;
+      border-width: 0;
+    }
+    body.locked .corner { border-color: #22c55e; }
+    .corner.tl { left: -2px; top: -2px; border-top-width: 3.5px; border-left-width: 3.5px; }
+    .corner.tr { right: -2px; top: -2px; border-top-width: 3.5px; border-right-width: 3.5px; }
+    .corner.bl { left: -2px; bottom: -2px; border-bottom-width: 3.5px; border-left-width: 3.5px; }
+    .corner.br { right: -2px; bottom: -2px; border-bottom-width: 3.5px; border-right-width: 3.5px; }
+
+    /* Rule-of-thirds & crosshair guides (visible only while dragging) */
+    .guide {
+      display: none;
+      position: absolute;
+      pointer-events: none;
+    }
+    body.dragging .guide { display: block; }
+    body.locked .guide { display: none; }
+    .guide.v1 { left: 33.33%; top: 0; bottom: 0; border-left: 1px dashed rgba(255,255,255,0.4); }
+    .guide.v2 { left: 66.66%; top: 0; bottom: 0; border-left: 1px dashed rgba(255,255,255,0.4); }
+    .guide.h1 { top: 33.33%; left: 0; right: 0; border-top: 1px dashed rgba(255,255,255,0.4); }
+    .guide.h2 { top: 66.66%; left: 0; right: 0; border-top: 1px dashed rgba(255,255,255,0.4); }
+    .guide.ch { left: 50%; top: 50%; width: 14px; height: 1px; margin-left: -7px; background: rgba(255,255,255,0.75); }
+    .guide.cv { left: 50%; top: 50%; width: 1px; height: 14px; margin-top: -7px; background: rgba(255,255,255,0.75); }
 
     .crop-label {
       position: fixed;
@@ -43,85 +77,154 @@
       color: #fff;
       font-size: 10.5px;
       font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 4px;
+      padding: 2px 8px;
+      border-radius: 5px;
       white-space: nowrap;
       pointer-events: none;
       letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
     }
-    body.locked .crop-label {
-      display: none;
-    }
+    body.locked .crop-label { display: none; }
 
     .handle {
       position: absolute;
-      width: 13px;
-      height: 13px;
+      width: 12px;
+      height: 12px;
       background: #fff;
       border: 2px solid #ff3b30;
       border-radius: 3px;
+      transition: transform 0.1s;
     }
-    body.locked .handle {
-      display: none;
-    }
-    .handle.nw { left: -7px; top: -7px; cursor: nwse-resize; }
-    .handle.ne { right: -7px; top: -7px; cursor: nesw-resize; }
-    .handle.sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
-    .handle.se { right: -7px; bottom: -7px; cursor: nwse-resize; }
-    .handle.n  { left: 50%; top: -7px; margin-left: -6.5px; cursor: ns-resize; }
-    .handle.s  { left: 50%; bottom: -7px; margin-left: -6.5px; cursor: ns-resize; }
-    .handle.w  { left: -7px; top: 50%; margin-top: -6.5px; cursor: ew-resize; }
-    .handle.e  { right: -7px; top: 50%; margin-top: -6.5px; cursor: ew-resize; }
+    .handle:hover { transform: scale(1.2); }
+    body.locked .handle { display: none; }
+    .handle.nw { left: -6px; top: -6px; cursor: nwse-resize; }
+    .handle.ne { right: -6px; top: -6px; cursor: nesw-resize; }
+    .handle.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+    .handle.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+    .handle.n  { left: 50%; top: -6px; margin-left: -6px; cursor: ns-resize; }
+    .handle.s  { left: 50%; bottom: -6px; margin-left: -6px; cursor: ns-resize; }
+    .handle.w  { left: -6px; top: 50%; margin-top: -6px; cursor: ew-resize; }
+    .handle.e  { right: -6px; top: 50%; margin-top: -6px; cursor: ew-resize; }
 
-    /* Floating Mini Toolbar right above Zoom */
-    .toolbar {
+    /* Modern Glassmorphism Floating Dock */
+    .dock {
       position: fixed;
-      top: 10px;
+      top: 12px;
       left: 50%;
       transform: translateX(-50%);
       display: flex;
+      flex-direction: column;
+      border-radius: 12px;
+      background: rgba(15, 19, 26, 0.90);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      z-index: 60;
+      overflow: hidden;
+    }
+    .dock-row {
+      display: flex;
       align-items: center;
       gap: 4px;
-      padding: 5px 7px;
-      border-radius: 8px;
-      background: rgba(19, 22, 28, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-      z-index: 50;
+      padding: 6px 8px;
       white-space: nowrap;
     }
+    .dock-adv {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(0, 0, 0, 0.25);
+      font-size: 10.5px;
+      color: #9ca3af;
+      white-space: nowrap;
+    }
+    .dock.show-adv .dock-adv { display: flex; }
+    .dock.collapsed .dock-item,
+    .dock.collapsed .dock-adv,
+    .dock.collapsed .sep { display: none !important; }
+
     .brand {
-      color: #fca5a5;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #e2e8f0;
       font-size: 11px;
       font-weight: 700;
-      padding: 0 6px 0 3px;
-      border-right: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 0 7px 0 3px;
+      border-right: 1px solid rgba(255, 255, 255, 0.14);
       cursor: grab;
     }
+    .brand:active { cursor: grabbing; }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #6b7280;
+    }
+    .status-dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .status-dot.frozen { background: #f59e0b; }
+    .status-dot.blackout { background: #ef4444; }
+
+    .sep {
+      width: 1px;
+      height: 16px;
+      background: rgba(255, 255, 255, 0.14);
+      margin: 0 2px;
+    }
+
     .tbtn {
       border: 1px solid transparent;
-      border-radius: 5px;
-      padding: 4px 8px;
+      border-radius: 7px;
+      padding: 4.5px 9px;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       color: #edf0f5;
-      background: #232833;
+      background: rgba(255, 255, 255, 0.08);
+      transition: background 0.12s, color 0.12s;
     }
-    .tbtn:hover { background: #2f3646; }
+    .tbtn:hover { background: rgba(255, 255, 255, 0.16); }
     .tbtn.lock.active { background: #0f766e; color: #fff; }
+    .tbtn.adv.active { background: rgba(37, 99, 235, 0.35); border-color: rgba(96, 165, 250, 0.5); color: #bfdbfe; }
     .tbtn.freeze.active { background: #d97706; color: #fff; }
     .tbtn.black.active { background: #dc2626; color: #fff; }
     .tbtn.live { background: #2563eb; color: #fff; }
+    .tbtn.live:hover { background: #1d4ed8; }
     .tbtn.live.active { background: #16a34a; color: #fff; }
-    .tbtn.close {
+    .tbtn.icon {
       background: transparent;
       color: #9ca3af;
       padding: 4px 6px;
-      font-size: 13px;
+      font-size: 12px;
       line-height: 1;
     }
+    .tbtn.icon:hover { background: rgba(255,255,255,0.12); color: #fff; }
     .tbtn.close:hover { background: #dc2626; color: #fff; }
+
+    .seg-group {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .seg-btn {
+      border: none;
+      border-radius: 4px;
+      padding: 3px 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #9ca3af;
+      background: transparent;
+    }
+    .seg-btn:hover { color: #edf0f5; }
+    .seg-btn.active { background: #2563eb; color: #fff; }
+    .seg-btn.scale.active { background: #0f766e; color: #fff; }
   </style>
 </head>
 <body>
@@ -131,6 +234,16 @@
   <div class="dim" id="dimRight"></div>
 
   <div class="crop-box" id="cropBox">
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+    <div class="guide v1"></div>
+    <div class="guide v2"></div>
+    <div class="guide h1"></div>
+    <div class="guide h2"></div>
+    <div class="guide ch"></div>
+    <div class="guide cv"></div>
     <div class="handle nw" data-dir="nw"></div>
     <div class="handle n" data-dir="n"></div>
     <div class="handle ne" data-dir="ne"></div>
@@ -140,16 +253,41 @@
     <div class="handle sw" data-dir="sw"></div>
     <div class="handle w" data-dir="w"></div>
   </div>
-  <div class="crop-label" id="cropLabel">0 × 0</div>
+  <div class="crop-label" id="cropLabel">0 × 0 · 16:9</div>
 
-  <div class="toolbar" id="toolbar">
-    <span class="brand" id="dragHandle" title="Geser posisi toolbar">gendev Crop</span>
-    <button class="tbtn lock" id="btnLock" title="Kunci agar klik tembus langsung ke aplikasi Zoom">Atur Crop</button>
-    <button class="tbtn" id="btnTrim" title="Potong bar atas & bawah Zoom">Potong Bar</button>
-    <button class="tbtn freeze" id="btnFreeze" title="Bekukan frame">Beku</button>
-    <button class="tbtn black" id="btnBlack" title="Layar hitam">Hitam</button>
-    <button class="tbtn live" id="btnLive" title="Tampilkan / Hentikan Proyektor">Tayang</button>
-    <button class="tbtn close" id="btnClose" title="Tutup Crop Floating">×</button>
+  <div class="dock" id="toolbar">
+    <div class="dock-row">
+      <span class="brand" id="dragHandle" title="Geser posisi dock floating">
+        <span class="status-dot" id="statusDot"></span>
+        <span>gendev Crop</span>
+      </span>
+      <button class="tbtn dock-item lock" id="btnLock" title="Kunci agar klik tembus langsung ke aplikasi Zoom">Atur</button>
+      <button class="tbtn dock-item" id="btnTrim" title="Potong bar atas & bawah Zoom">Trim</button>
+      <button class="tbtn dock-item adv" id="btnAdv" title="Rasio aspek & mode skala">Rasio</button>
+      <div class="sep"></div>
+      <button class="tbtn dock-item freeze" id="btnFreeze" title="Bekukan frame">Beku</button>
+      <button class="tbtn dock-item black" id="btnBlack" title="Layar hitam">Hitam</button>
+      <button class="tbtn dock-item live" id="btnLive" title="Tampilkan / Hentikan Proyektor">Tayang</button>
+      <button class="tbtn icon" id="btnCollapse" title="Ciutkan / Perluas dock">▴</button>
+      <button class="tbtn icon close" id="btnClose" title="Tutup Crop Floating">×</button>
+    </div>
+
+    <div class="dock-adv">
+      <span>Rasio:</span>
+      <div class="seg-group" id="aspectGroup">
+        <button class="seg-btn active" data-aspect="free">Bebas</button>
+        <button class="seg-btn" data-aspect="16:9">16:9</button>
+        <button class="seg-btn" data-aspect="4:3">4:3</button>
+        <button class="seg-btn" data-aspect="1:1">1:1</button>
+      </div>
+      <div class="sep"></div>
+      <span>Skala:</span>
+      <div class="seg-group" id="scaleGroup">
+        <button class="seg-btn scale active" data-scale="fit">Fit</button>
+        <button class="seg-btn scale" data-scale="fill">Fill</button>
+        <button class="seg-btn scale" data-scale="stretch">Stretch</button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -161,6 +299,10 @@
       sourceHeight: 720,
       crop: { x: 40, y: 60, width: 1200, height: 580 },
       locked: false,
+      collapsed: false,
+      showAdv: false,
+      aspect: "free",
+      scaleMode: "fit",
       projectorLive: false,
       blackout: false,
       frozen: false,
@@ -176,13 +318,34 @@
       cropLabel: document.getElementById("cropLabel"),
       toolbar: document.getElementById("toolbar"),
       dragHandle: document.getElementById("dragHandle"),
+      statusDot: document.getElementById("statusDot"),
       btnLock: document.getElementById("btnLock"),
       btnTrim: document.getElementById("btnTrim"),
+      btnAdv: document.getElementById("btnAdv"),
       btnFreeze: document.getElementById("btnFreeze"),
       btnBlack: document.getElementById("btnBlack"),
       btnLive: document.getElementById("btnLive"),
+      btnCollapse: document.getElementById("btnCollapse"),
       btnClose: document.getElementById("btnClose"),
+      aspectGroup: document.getElementById("aspectGroup"),
+      scaleGroup: document.getElementById("scaleGroup"),
     };
+
+    function formatRatio(w, h) {
+      const r = Math.max(1, w) / Math.max(1, h);
+      if (Math.abs(r - 16/9) < 0.04) return "16:9";
+      if (Math.abs(r - 4/3) < 0.04) return "4:3";
+      if (Math.abs(r - 1) < 0.04) return "1:1";
+      if (Math.abs(r - 16/10) < 0.04) return "16:10";
+      return r.toFixed(2) + ":1";
+    }
+
+    function targetRatioVal(aspect) {
+      if (aspect === "16:9") return 16 / 9;
+      if (aspect === "4:3") return 4 / 3;
+      if (aspect === "1:1") return 1;
+      return null;
+    }
 
     function clampCrop() {
       const minSize = 24;
@@ -190,6 +353,19 @@
       st.crop.height = Math.max(minSize, Math.min(st.crop.height, st.sourceHeight));
       st.crop.x = Math.max(0, Math.min(st.crop.x, st.sourceWidth - st.crop.width));
       st.crop.y = Math.max(0, Math.min(st.crop.y, st.sourceHeight - st.crop.height));
+    }
+
+    function applyAspect(aspect) {
+      const tr = targetRatioVal(aspect);
+      if (!tr) return;
+      const cx = st.crop.x + st.crop.width / 2;
+      const cy = st.crop.y + st.crop.height / 2;
+      let nw = st.crop.width;
+      let nh = nw / tr;
+      if (nh > st.sourceHeight) { nh = st.sourceHeight; nw = nh * tr; }
+      if (nw > st.sourceWidth) { nw = st.sourceWidth; nh = nw / tr; }
+      st.crop = { x: cx - nw / 2, y: cy - nh / 2, width: nw, height: nh };
+      clampCrop();
     }
 
     function render() {
@@ -208,9 +384,11 @@
       el.cropBox.style.width = width + "px";
       el.cropBox.style.height = height + "px";
 
-      el.cropLabel.textContent = `${Math.round(st.crop.width)} × ${Math.round(st.crop.height)} px`;
+      const wr = Math.round(st.crop.width);
+      const hr = Math.round(st.crop.height);
+      el.cropLabel.textContent = `${wr} × ${hr} · ${formatRatio(wr, hr)}`;
       el.cropLabel.style.left = left + "px";
-      el.cropLabel.style.top = Math.max(4, top - 22) + "px";
+      el.cropLabel.style.top = Math.max(4, top - 24) + "px";
 
       el.dimTop.style.cssText = `left:0;top:0;width:${vw}px;height:${top}px;`;
       el.dimBottom.style.cssText = `left:0;top:${top + height}px;width:${vw}px;height:${Math.max(0, vh - (top + height))}px;`;
@@ -218,16 +396,34 @@
       el.dimRight.style.cssText = `left:${left + width}px;top:${top}px;width:${Math.max(0, vw - (left + width))}px;height:${height}px;`;
 
       document.body.classList.toggle("locked", st.locked);
-      el.btnLock.textContent = st.locked ? "Tembus Zoom" : "Atur Crop";
+      el.toolbar.classList.toggle("collapsed", st.collapsed);
+      el.toolbar.classList.toggle("show-adv", st.showAdv && !st.collapsed);
+
+      el.btnLock.textContent = st.locked ? "Tembus" : "Atur";
       el.btnLock.classList.toggle("active", st.locked);
+      el.btnAdv.textContent = st.aspect === "free" ? "Rasio" : st.aspect;
+      el.btnAdv.classList.toggle("active", st.showAdv && !st.collapsed);
       el.btnFreeze.classList.toggle("active", st.frozen);
       el.btnBlack.classList.toggle("active", st.blackout);
       el.btnLive.textContent = st.projectorLive ? "Live" : "Tayang";
       el.btnLive.classList.toggle("active", st.projectorLive);
+      el.btnCollapse.textContent = st.collapsed ? "▾" : "▴";
 
-      if (st.locked) {
-        syncLockedRegion();
+      el.statusDot.className = "status-dot";
+      if (st.projectorLive) {
+        if (st.blackout) el.statusDot.classList.add("blackout");
+        else if (st.frozen) el.statusDot.classList.add("frozen");
+        else el.statusDot.classList.add("live");
       }
+
+      el.aspectGroup.querySelectorAll(".seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.aspect === st.aspect);
+      });
+      el.scaleGroup.querySelectorAll(".seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.scale === st.scaleMode);
+      });
+
+      if (st.locked) syncLockedRegion();
     }
 
     let regionTimer = null;
@@ -247,13 +443,9 @@
             width: Math.round(tb.width * dpr),
             height: Math.round(tb.height * dpr),
           },
-          // Top border strip
           { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: Math.round(cb.width * dpr), height: b },
-          // Bottom border strip
           { x: Math.round(cb.left * dpr), y: Math.round((cb.bottom * dpr) - b), width: Math.round(cb.width * dpr), height: b },
-          // Left border strip
           { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
-          // Right border strip
           { x: Math.round((cb.right * dpr) - b), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
         ];
         invoke("set_overlay_passthrough", { rects }).catch(() => {});
@@ -272,20 +464,16 @@
             height: Math.round(st.crop.height),
           },
         }).catch(() => {});
-      }, 30);
+      }, 28);
     }
 
-    // Drag & resize crop box directly on top of Zoom
+    // Drag & resize viewfinder crop box
     let drag = null;
     el.cropBox.addEventListener("pointerdown", (e) => {
       if (st.locked) return;
       const dir = e.target.dataset?.dir || "move";
-      drag = {
-        dir,
-        startX: e.clientX,
-        startY: e.clientY,
-        orig: { ...st.crop },
-      };
+      drag = { dir, startX: e.clientX, startY: e.clientY, orig: { ...st.crop } };
+      document.body.classList.add("dragging");
       el.cropBox.setPointerCapture(e.pointerId);
       e.preventDefault();
     });
@@ -315,6 +503,11 @@
           y = Math.min(maxY, Math.max(0, o.y + dy));
           height = o.y + o.height - y;
         }
+        const tr = targetRatioVal(st.aspect);
+        if (tr) {
+          if (drag.dir === "n" || drag.dir === "s") width = height * tr;
+          else height = width / tr;
+        }
       }
 
       st.crop = { x, y, width, height };
@@ -323,9 +516,12 @@
       pushCropToBackend();
     });
 
-    el.cropBox.addEventListener("pointerup", () => { drag = null; });
+    el.cropBox.addEventListener("pointerup", () => {
+      drag = null;
+      document.body.classList.remove("dragging");
+    });
 
-    // Allow dragging mini-toolbar anywhere on Zoom window
+    // Drag floating dock anywhere inside Zoom window
     let tbDrag = null;
     el.dragHandle.addEventListener("pointerdown", (e) => {
       const r = el.toolbar.getBoundingClientRect();
@@ -346,12 +542,10 @@
     });
     el.dragHandle.addEventListener("pointerup", () => { tbDrag = null; });
 
-    // Toolbar actions
+    // Dock controls
     el.btnLock.addEventListener("click", async () => {
       st.locked = !st.locked;
-      if (!st.locked) {
-        await invoke("set_overlay_passthrough", { rects: [] }).catch(() => {});
-      }
+      if (!st.locked) await invoke("set_overlay_passthrough", { rects: [] }).catch(() => {});
       render();
     });
 
@@ -370,10 +564,53 @@
       pushCropToBackend();
     });
 
+    el.btnAdv.addEventListener("click", () => {
+      st.showAdv = !st.showAdv;
+      render();
+    });
+
+    el.btnCollapse.addEventListener("click", () => {
+      st.collapsed = !st.collapsed;
+      if (st.collapsed) st.showAdv = false;
+      render();
+    });
+
+    el.aspectGroup.addEventListener("click", (e) => {
+      const a = e.target.dataset?.aspect;
+      if (!a) return;
+      st.aspect = a;
+      if (a !== "free") applyAspect(a);
+      render();
+      pushCropToBackend();
+    });
+
+    el.scaleGroup.addEventListener("click", (e) => {
+      const s = e.target.dataset?.scale;
+      if (!s) return;
+      st.scaleMode = s;
+      render();
+      invoke("overlay_quick_action", { action: "scale:" + s }).catch(() => {});
+    });
+
     el.btnFreeze.addEventListener("click", () => invoke("overlay_quick_action", { action: "toggle_freeze" }));
     el.btnBlack.addEventListener("click", () => invoke("overlay_quick_action", { action: "toggle_blackout" }));
     el.btnLive.addEventListener("click", () => invoke("overlay_quick_action", { action: "toggle_projector" }));
     el.btnClose.addEventListener("click", () => invoke("overlay_quick_action", { action: "close_overlay" }));
+
+    // Arrow key precision nudge
+    window.addEventListener("keydown", (e) => {
+      if (st.locked) return;
+      const step = e.shiftKey ? 10 : 1;
+      if (e.key === "ArrowLeft") { st.crop.x -= step; }
+      else if (e.key === "ArrowRight") { st.crop.x += step; }
+      else if (e.key === "ArrowUp") { st.crop.y -= step; }
+      else if (e.key === "ArrowDown") { st.crop.y += step; }
+      else return;
+      e.preventDefault();
+      clampCrop();
+      render();
+      pushCropToBackend();
+    });
 
     window.addEventListener("resize", render);
 
@@ -383,6 +620,7 @@
       st.sourceWidth = Math.max(1, p.source_width || st.sourceWidth);
       st.sourceHeight = Math.max(1, p.source_height || st.sourceHeight);
       if (p.crop) st.crop = { ...p.crop };
+      if (p.scale_mode) st.scaleMode = p.scale_mode;
       st.projectorLive = Boolean(p.projector_live);
       st.blackout = Boolean(p.blackout);
       st.frozen = Boolean(p.frozen);

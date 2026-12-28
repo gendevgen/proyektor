@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Maximize2, Minimize2, X } from "lucide-react";
+import { Maximize2, Minimize2, X, Unplug } from "lucide-react";
 import { CropRect, ScaleMode } from "../types/projector";
 import { computeBlitRects } from "../utils/projector";
 
@@ -13,6 +13,7 @@ interface ProjectorCanvasProps {
   frozen: boolean;
   clickThrough: boolean;
   monitorLabel?: string;
+  disconnected?: boolean;
   standalone?: boolean;
   onClose?: () => void;
 }
@@ -27,6 +28,7 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
   frozen,
   clickThrough,
   monitorLabel,
+  disconnected = false,
   standalone = false,
   onClose,
 }) => {
@@ -37,7 +39,9 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
   const frozenCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Sync loaded image when sourceUrl changes
+  // When projector is disconnected, never trap the operator behind click-through
+  const effectiveClickThrough = clickThrough && !disconnected;
+
   useEffect(() => {
     if (!sourceUrl || liveStream) {
       imageRef.current = null;
@@ -51,7 +55,6 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
     img.src = sourceUrl;
   }, [sourceUrl, liveStream]);
 
-  // Attach MediaStream to hidden offscreen video for smooth live canvas cropping
   useEffect(() => {
     if (!liveStream) {
       if (videoRef.current) {
@@ -68,7 +71,6 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
     videoRef.current.play().catch(() => {});
   }, [liveStream]);
 
-  // Capture a freeze frame snapshot when entering frozen state
   useEffect(() => {
     if (!frozen) {
       frozenCanvasRef.current = null;
@@ -96,7 +98,6 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
     }
   }, [frozen, liveStream]);
 
-  // Continuous render loop matching projector.html & win32_dwm.rs math
   useEffect(() => {
     let rafId = 0;
 
@@ -108,7 +109,10 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
         const vh = Math.max(1, container.clientHeight);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-        if (canvas.width !== Math.round(vw * dpr) || canvas.height !== Math.round(vh * dpr)) {
+        if (
+          canvas.width !== Math.round(vw * dpr) ||
+          canvas.height !== Math.round(vh * dpr)
+        ) {
           canvas.width = Math.round(vw * dpr);
           canvas.height = Math.round(vh * dpr);
         }
@@ -192,22 +196,46 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
     <div
       ref={containerRef}
       className={`fixed inset-0 z-50 bg-black flex flex-col ${
-        standalone && clickThrough ? "cursor-none" : ""
+        standalone && effectiveClickThrough ? "cursor-none" : ""
       }`}
     >
       <canvas
         ref={canvasRef}
-        className={`w-full h-full block ${clickThrough ? "pointer-events-none" : ""}`}
+        className={`w-full h-full block ${
+          effectiveClickThrough ? "pointer-events-none" : ""
+        }`}
       />
 
-      {/* Subtle operator overlay controls (hover-revealed in standalone mode) */}
+      {/* Fail-safe close bar shown automatically when projector is not detected */}
+      {disconnected && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2 rounded-[12px] bg-[#13161c]/95 backdrop-blur-md border border-danger/60 shadow-[0_14px_38px_rgba(0,0,0,0.75)]">
+          <div className="flex items-center gap-2 text-[12px] text-[#fecaca] font-semibold whitespace-nowrap">
+            <Unplug className="w-4 h-4 text-[#f87171] shrink-0" />
+            <span>Proyektor tidak terdeteksi</span>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] bg-danger hover:bg-[#b91c1c] text-white text-[12px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Tutup Layar Proyektor</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Subtle operator overlay controls (always visible in preview, hover-only in connected standalone) */}
       <div
         className={`fixed top-3 right-3 z-50 flex items-center gap-2 transition-opacity ${
-          standalone ? "opacity-0 hover:opacity-100" : "opacity-90 hover:opacity-100"
+          standalone && !disconnected
+            ? "opacity-0 hover:opacity-100"
+            : "opacity-90 hover:opacity-100"
         }`}
       >
         {monitorLabel && (
-          <span className="px-2.5 py-1 rounded-[6px] bg-black/75 border border-white/15 text-[11px] text-[#cbd5e1] whitespace-nowrap select-none">
+          <span className="px-2.5 py-1 rounded-[7px] bg-black/75 backdrop-blur-sm border border-white/15 text-[11px] text-[#cbd5e1] whitespace-nowrap select-none">
             {monitorLabel}
             {blackout ? " · BLACKOUT" : frozen ? " · FREEZE" : " · LIVE"}
           </span>
@@ -216,7 +244,7 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
           type="button"
           onClick={toggleFullscreen}
           title="Layar Penuh"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[#171a21]/90 hover:bg-[#2563eb] border border-white/15 text-text text-[11.5px] font-semibold transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] bg-[#171a21]/90 hover:bg-[#2563eb] border border-white/15 text-text text-[11.5px] font-semibold transition-colors cursor-pointer"
         >
           {isFullscreen ? (
             <Minimize2 className="w-3.5 h-3.5" />
@@ -225,12 +253,12 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
           )}
           <span>{isFullscreen ? "Keluar Penuh" : "Layar Penuh"}</span>
         </button>
-        {!standalone && onClose && (
+        {onClose && (
           <button
             type="button"
             onClick={onClose}
             title="Hentikan Proyektor (Esc / Ctrl + P)"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] bg-danger/90 hover:bg-danger border border-white/15 text-white text-[11.5px] font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] bg-danger/90 hover:bg-danger border border-white/15 text-white text-[11.5px] font-semibold transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
             <span>Tutup</span>
@@ -244,7 +272,7 @@ export const ProjectorCanvas: React.FC<ProjectorCanvasProps> = ({
           href="#projector"
           target="_blank"
           rel="noopener noreferrer"
-          className="fixed bottom-3 left-3 z-50 px-2.5 py-1 rounded-[6px] bg-[#171a21]/85 hover:bg-[#222733] border border-white/15 text-[11px] text-[#cbd5e1] transition-colors"
+          className="fixed bottom-3 left-3 z-50 px-2.5 py-1 rounded-[7px] bg-[#171a21]/85 hover:bg-[#222733] border border-white/15 text-[11px] text-[#cbd5e1] transition-colors"
         >
           Buka di Tab Proyektor Kedua ↗
         </a>

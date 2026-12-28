@@ -671,6 +671,30 @@ if (window.__TAURI__?.event?.listen) {
     if (action === "toggle_projector") await toggleProjector();
     else if (action === "toggle_blackout") await toggleBlackout();
     else if (action === "toggle_freeze") await toggleFreeze();
+    else if (typeof action === "string" && action.startsWith("scale:")) {
+      const mode = action.slice(6);
+      if (mode === "fit" || mode === "fill" || mode === "stretch") {
+        state.scaleMode = mode;
+        syncScaleButtons();
+        scheduleLiveUpdate();
+      }
+    }
+  });
+
+  window.__TAURI__.event.listen("projector-closed-from-output", () => {
+    state.projectorLive = false;
+    state.blackout = false;
+    state.frozen = false;
+    updateStatusUI();
+    showToast("Layar proyektor ditutup.");
+  });
+
+  window.__TAURI__.event.listen("projector-disconnected", (event) => {
+    if (event.payload) {
+      showToast("Proyektor tidak terdeteksi — tombol Tutup aktif di layar proyektor.", true);
+    } else {
+      showToast("Proyektor terhubung kembali.");
+    }
   });
 }
 

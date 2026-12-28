@@ -10,20 +10,112 @@
       height: 100%;
       background: #000000;
       overflow: hidden;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
       cursor: none;
+    }
+    body.show-ui {
+      cursor: default;
     }
     canvas {
       display: none;
       width: 100%;
       height: 100%;
     }
+
+    /* Fail-safe close bar displayed automatically when projector is unplugged / missing */
+    .failsafe-bar {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 14px;
+      border-radius: 12px;
+      background: rgba(19, 22, 28, 0.96);
+      border: 1px solid rgba(220, 38, 38, 0.7);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.8);
+      z-index: 100;
+      user-select: none;
+      white-space: nowrap;
+    }
+    body.disconnected .failsafe-bar {
+      display: flex;
+    }
+    .failsafe-msg {
+      color: #fecaca;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .failsafe-close {
+      border: none;
+      border-radius: 8px;
+      padding: 7px 14px;
+      background: #dc2626;
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .failsafe-close:hover {
+      background: #b91c1c;
+    }
+
+    /* Discrete top-right close button when unlocked / hovering */
+    .corner-close {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 8px;
+      padding: 7px 12px;
+      background: rgba(220, 38, 38, 0.92);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      z-index: 90;
+    }
+    body.show-ui .corner-close {
+      display: inline-flex;
+    }
+    body.disconnected .corner-close {
+      display: none;
+    }
   </style>
 </head>
 <body>
   <canvas id="freezeCanvas"></canvas>
+
+  <div class="failsafe-bar" id="failsafeBar">
+    <span class="failsafe-msg">&#x26A0; Proyektor tidak terdeteksi</span>
+    <button class="failsafe-close" id="btnFailsafeClose">&#x2715; Tutup Layar Proyektor</button>
+  </div>
+
+  <button class="corner-close" id="btnCornerClose">&#x2715; Tutup</button>
+
   <script>
     const canvas = document.getElementById("freezeCanvas");
     const ctx = canvas.getContext("2d");
+    const btnFailsafeClose = document.getElementById("btnFailsafeClose");
+    const btnCornerClose = document.getElementById("btnCornerClose");
+
+    function closeProjector() {
+      if (window.__TAURI__?.core?.invoke) {
+        window.__TAURI__.core.invoke("close_projector_from_output").catch(() => {});
+      }
+    }
+
+    btnFailsafeClose.addEventListener("click", closeProjector);
+    btnCornerClose.addEventListener("click", closeProjector);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeProjector();
+    });
 
     function drawFrozen(payload) {
       if (!payload || payload.blackout || !payload.active || !payload.data_url) {
@@ -82,6 +174,14 @@
     if (window.__TAURI__?.event?.listen) {
       window.__TAURI__.event.listen("projector-overlay", (event) => {
         drawFrozen(event.payload);
+      });
+
+      window.__TAURI__.event.listen("projector-status", (event) => {
+        const p = event.payload || {};
+        const disconnected = Boolean(p.disconnected);
+        const allowUi = disconnected || p.click_through === false;
+        document.body.classList.toggle("disconnected", disconnected);
+        document.body.classList.toggle("show-ui", allowUi);
       });
     }
   </script>

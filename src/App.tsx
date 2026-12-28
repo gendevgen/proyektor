@@ -68,7 +68,16 @@ function StandaloneProjectorRoute() {
           frozen={payload.frozen}
           clickThrough={payload.clickThrough}
           monitorLabel={`${payload.monitorName} — ${payload.monitorWidth}×${payload.monitorHeight}`}
+          disconnected={Boolean(payload.disconnected)}
           standalone
+          onClose={() => {
+            if (typeof BroadcastChannel !== "undefined") {
+              const ch = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+              ch.postMessage({ type: "close-projector" });
+              ch.close();
+            }
+            setPayload((p) => ({ ...p, active: false }));
+          }}
         />
       )}
     </div>
@@ -129,6 +138,8 @@ function OperatorPanel() {
     windows.find((w) => w.id === selectedWindowId) ?? windows[0] ?? null;
   const activeMonitor =
     monitors.find((m) => m.id === selectedMonitorId) ?? monitors[0] ?? null;
+  const hasExternalMonitor = monitors.some((m) => !m.isPrimary);
+  const projectorDisconnected = !hasExternalMonitor;
   const activeStream =
     activeWindow?.kind === "capture" ? liveStream : null;
   const activePreviewUrl =
@@ -192,12 +203,18 @@ function OperatorPanel() {
         monitorName: activeMonitor?.name ?? "Proyektor",
         monitorWidth: activeMonitor?.width ?? 1920,
         monitorHeight: activeMonitor?.height ?? 1080,
+        disconnected: projectorDisconnected,
       } satisfies ProjectionStateMessage);
     };
 
     ch.onmessage = (e: MessageEvent<{ type?: string }>) => {
       if (e.data?.type === "hello") {
         sendCurrent();
+      } else if (e.data?.type === "close-projector") {
+        setProjectorLive(false);
+        setBlackout(false);
+        setFrozen(false);
+        showToast("Layar proyektor ditutup.");
       }
     };
 
@@ -219,6 +236,8 @@ function OperatorPanel() {
     frozen,
     clickThrough,
     activeMonitor,
+    projectorDisconnected,
+    showToast,
   ]);
 
   const handleActivateExtend = useCallback(async () => {
@@ -574,12 +593,14 @@ function OperatorPanel() {
           sourceWidth={sourceWidth}
           sourceHeight={sourceHeight}
           crop={crop}
+          scaleMode={scaleMode}
           clientAreaOnly={clientAreaOnly}
           floatingCropActive={floatingCropActive}
           projectorLive={projectorLive}
           frozen={frozen}
           blackout={blackout}
           onChangeCrop={setCrop}
+          onChangeScaleMode={setScaleMode}
           onZoomPreset={handleZoomPreset}
           onResetCrop={handleResetCrop}
           onToggleFloatingCrop={handleToggleFloatingCrop}
@@ -601,6 +622,7 @@ function OperatorPanel() {
           blackout={blackout}
           frozen={frozen}
           clickThrough={clickThrough}
+          disconnected={projectorDisconnected}
           monitorLabel={
             activeMonitor
               ? `${activeMonitor.name} — ${activeMonitor.width}×${activeMonitor.height}`

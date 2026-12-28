@@ -205,3 +205,55 @@ export async function detectMonitors(allowPrompt = false): Promise<{
 }
 
 export const BROADCAST_CHANNEL_NAME = "gendev_crop_proyektor_channel_v1";
+
+export type AspectPreset = "free" | "16:9" | "4:3" | "1:1";
+
+export function formatAspectRatio(width: number, height: number): string {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  const ratio = w / h;
+  if (Math.abs(ratio - 16 / 9) < 0.04) return "16:9";
+  if (Math.abs(ratio - 4 / 3) < 0.04) return "4:3";
+  if (Math.abs(ratio - 1) < 0.04) return "1:1";
+  if (Math.abs(ratio - 16 / 10) < 0.04) return "16:10";
+  return `${ratio.toFixed(2)}:1`;
+}
+
+export function applyAspectRatio(
+  crop: CropRect,
+  preset: AspectPreset,
+  sourceWidth: number,
+  sourceHeight: number
+): CropRect {
+  if (preset === "free" || sourceWidth <= 0 || sourceHeight <= 0) {
+    return crop;
+  }
+  const targetRatio =
+    preset === "16:9" ? 16 / 9 : preset === "4:3" ? 4 / 3 : 1;
+
+  const cx = crop.x + crop.width / 2;
+  const cy = crop.y + crop.height / 2;
+
+  let nextW = crop.width;
+  let nextH = nextW / targetRatio;
+
+  if (nextH > sourceHeight) {
+    nextH = sourceHeight;
+    nextW = nextH * targetRatio;
+  }
+  if (nextW > sourceWidth) {
+    nextW = sourceWidth;
+    nextH = nextW / targetRatio;
+  }
+
+  return clampCrop(
+    {
+      x: cx - nextW / 2,
+      y: cy - nextH / 2,
+      width: nextW,
+      height: nextH,
+    },
+    sourceWidth,
+    sourceHeight
+  );
+}
