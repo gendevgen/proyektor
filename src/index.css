@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0f1115;
+  --color-topbar: #13161c;
+  --color-panel: #171a21;
+  --color-panel-border: #262b36;
+  --color-input-bg: #101319;
+  --color-text: #edf0f5;
+  --color-muted: #8b95a7;
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-accent: #0f766e;
+  --color-accent-hover: #0d9488;
+  --color-danger: #dc2626;
+  --color-warn: #d97706;
+  --color-crop: #ff3b30;
+  --color-live: #16a34a;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+.stage-dot-grid {
+  background-image: radial-gradient(circle at 1px 1px, #20242e 1px, transparent 0);
+  background-size: 20px 20px;
+  background-color: #0b0d11;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.brand-dot-glow {
+  background: linear-gradient(135deg, #3b82f6, #10b981);
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+}
+
+input[type="range"].projector-range {
+  accent-color: #2563eb;
+}
+
+input[type="checkbox"].projector-check {
+  accent-color: #2563eb;
+}
+
+/* Custom dark scrollbar matching operator console */
+.operator-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.operator-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.operator-scroll::-webkit-scrollbar-thumb {
+  background: #262b36;
+  border-radius: 9999px;
+}
+
+.operator-scroll::-webkit-scrollbar-thumb:hover {
+  background: #374151;
+}
