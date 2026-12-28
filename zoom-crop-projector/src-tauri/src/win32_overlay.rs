@@ -128,12 +128,40 @@ pub fn focus_source_window(source_hwnd_val: isize) {
 #[cfg(not(windows))]
 pub fn focus_source_window(_source_hwnd_val: isize) {}
 
-/// Moves overlay to exact physical virtual-screen coordinates of the source window.
-/// Calls SetWindowPos cleanly without stealing focus or jumping to monitor (0,0)
-/// on mixed-DPI multi-monitor setups.
+/// Keeps the compact main floating dock strictly above the viewfinder overlay
+/// in Win32 Z-order so every button on the dock is always clickable.
+#[cfg(windows)]
+pub fn ensure_dock_above_overlay(dock_hwnd_val: isize, overlay_hwnd_val: isize) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+    };
+
+    if dock_hwnd_val == 0 {
+        return;
+    }
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    unsafe {
+        if overlay_hwnd_val != 0 {
+            let ov = HWND(overlay_hwnd_val as *mut std::ffi::c_void);
+            let dock = HWND(dock_hwnd_val as *mut std::ffi::c_void);
+            // Place overlay directly behind the dock in topmost band
+            let _ = SetWindowPos(ov, dock, 0, 0, 0, 0, flags);
+        }
+        let dock = HWND(dock_hwnd_val as *mut std::ffi::c_void);
+        let _ = SetWindowPos(dock, HWND_TOPMOST, 0, 0, 0, 0, flags);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn ensure_dock_above_overlay(_dock_hwnd_val: isize, _overlay_hwnd_val: isize) {}
+
+/// Moves overlay to exact physical virtual-screen coordinates of the source window,
+/// keeping it strictly BELOW the compact floating dock in Z-order.
 #[cfg(windows)]
 pub fn position_overlay_window(
     overlay_hwnd_val: isize,
+    dock_hwnd_val: isize,
     rect: &WindowRect,
     show: bool,
 ) -> Result<(), String> {
@@ -144,23 +172,31 @@ pub fn position_overlay_window(
 
     let hwnd = HWND(overlay_hwnd_val as *mut std::ffi::c_void);
     let flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    let insert_after = if dock_hwnd_val != 0 {
+        HWND(dock_hwnd_val as *mut std::ffi::c_void)
+    } else {
+        HWND_TOPMOST
+    };
 
     unsafe {
-        SetWindowPos(hwnd, HWND_TOPMOST, rect.x, rect.y, rect.width, rect.height, flags)
-            .map_err(|e| format!("Gagal memposisikan Crop Floating di atas jendela sumber: {}", e))?;
+        SetWindowPos(hwnd, insert_after, rect.x, rect.y, rect.width, rect.height, flags)
+            .map_err(|e| format!("Gagal memposisikan viewfinder di atas jendela sumber: {}", e))?;
 
         if show {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             // Re-apply bounds once after showing so Windows mixed-DPI scaling snaps cleanly
-            let _ = SetWindowPos(hwnd, HWND_TOPMOST, rect.x, rect.y, rect.width, rect.height, flags);
+            let _ = SetWindowPos(hwnd, insert_after, rect.x, rect.y, rect.width, rect.height, flags);
         }
     }
+
+    ensure_dock_above_overlay(dock_hwnd_val, overlay_hwnd_val);
     Ok(())
 }
 
 #[cfg(not(windows))]
 pub fn position_overlay_window(
     _overlay_hwnd_val: isize,
+    _dock_hwnd_val: isize,
     _rect: &WindowRect,
     _show: bool,
 ) -> Result<(), String> {

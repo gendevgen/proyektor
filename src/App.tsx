@@ -15,6 +15,7 @@ import {
   BROADCAST_CHANNEL_NAME,
   DEFAULT_SAMPLE_WINDOW,
   clampCrop,
+  computeDefaultCrop,
   computeZoomBarTrim,
   detectMonitors,
 } from "./utils/projector";
@@ -95,12 +96,9 @@ function FloatingCropApp() {
   const [liveStream, setLiveStream] = useState<MediaStream | null>(null);
   const [sourceWidth, setSourceWidth] = useState(0);
   const [sourceHeight, setSourceHeight] = useState(0);
-  const [crop, setCrop] = useState<CropRect>({
-    x: 0,
-    y: 0,
-    width: 1280,
-    height: 720,
-  });
+  const [crop, setCrop] = useState<CropRect>(() =>
+    computeDefaultCrop(1280, 720)
+  );
   const [scaleMode, setScaleMode] = useState<ScaleMode>("fit");
   const [opacityPct, setOpacityPct] = useState(100);
   const [blackout, setBlackout] = useState(false);
@@ -259,7 +257,7 @@ function FloatingCropApp() {
         )
       );
       if (changed) {
-        setCrop({ x: 0, y: 0, width: w, height: h });
+        setCrop(computeDefaultCrop(w, h));
       } else {
         setCrop((prev) => clampCrop(prev, w, h));
       }

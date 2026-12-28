@@ -31,6 +31,29 @@ export function clampCrop(
 }
 
 /**
+ * Compact centered starting crop (~45% width, 16:9) placed cleanly below
+ * the top floating dock so operators can immediately drag and resize it.
+ */
+export function computeDefaultCrop(
+  sourceWidth: number,
+  sourceHeight: number
+): CropRect {
+  const sw = Math.max(24, sourceWidth);
+  const sh = Math.max(24, sourceHeight);
+  const width = Math.max(200, Math.min(Math.round(sw * 0.45), 620, sw));
+  const height = Math.max(
+    120,
+    Math.min(Math.round(width * (9 / 16)), Math.round(sh * 0.55), sh)
+  );
+  const x = Math.max(0, Math.round((sw - width) / 2));
+  const y = Math.min(
+    Math.max(Math.min(110, Math.round(sh * 0.16)), Math.round((sh - height) / 2)),
+    Math.max(0, sh - height)
+  );
+  return { x, y, width, height };
+}
+
+/**
  * Computes smart trim crop that removes the top title bar, bottom toolbar,
  * and side window border of a Zoom Workplace window — mirroring app.js.
  */

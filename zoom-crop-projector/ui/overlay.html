@@ -14,25 +14,21 @@
       user-select: none;
     }
 
-    .dim {
-      position: fixed;
-      background: rgba(0, 0, 0, 0.28);
-      pointer-events: none;
-    }
-    body.locked .dim { display: none; }
-
     .crop-box {
       position: fixed;
       border: 1.5px solid #ff3b30;
+      background: rgba(255, 59, 48, 0.04);
       box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65);
       cursor: move;
       touch-action: none;
     }
     body.dragging .crop-box {
-      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 0 22px rgba(255, 59, 48, 0.35);
+      background: rgba(255, 59, 48, 0.07);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 0 18px rgba(255, 59, 48, 0.35);
     }
     body.locked .crop-box {
       border: 2px solid #22c55e;
+      background: transparent;
       cursor: default;
       pointer-events: none;
       box-shadow: none;
@@ -60,12 +56,12 @@
     }
     body.dragging .guide { display: block; }
     body.locked .guide { display: none; }
-    .guide.v1 { left: 33.33%; top: 0; bottom: 0; border-left: 1px dashed rgba(255,255,255,0.4); }
-    .guide.v2 { left: 66.66%; top: 0; bottom: 0; border-left: 1px dashed rgba(255,255,255,0.4); }
-    .guide.h1 { top: 33.33%; left: 0; right: 0; border-top: 1px dashed rgba(255,255,255,0.4); }
-    .guide.h2 { top: 66.66%; left: 0; right: 0; border-top: 1px dashed rgba(255,255,255,0.4); }
-    .guide.ch { left: 50%; top: 50%; width: 14px; height: 1px; margin-left: -7px; background: rgba(255,255,255,0.75); }
-    .guide.cv { left: 50%; top: 50%; width: 1px; height: 14px; margin-top: -7px; background: rgba(255,255,255,0.75); }
+    .guide.v1 { left: 33.33%; top: 0; bottom: 0; border-left: 1px dashed rgba(255,255,255,0.45); }
+    .guide.v2 { left: 66.66%; top: 0; bottom: 0; border-left: 1px dashed rgba(255,255,255,0.45); }
+    .guide.h1 { top: 33.33%; left: 0; right: 0; border-top: 1px dashed rgba(255,255,255,0.45); }
+    .guide.h2 { top: 66.66%; left: 0; right: 0; border-top: 1px dashed rgba(255,255,255,0.45); }
+    .guide.ch { left: 50%; top: 50%; width: 14px; height: 1px; margin-left: -7px; background: rgba(255,255,255,0.8); }
+    .guide.cv { left: 50%; top: 50%; width: 1px; height: 14px; margin-top: -7px; background: rgba(255,255,255,0.8); }
 
     .crop-label {
       position: fixed;
@@ -102,11 +98,6 @@
   </style>
 </head>
 <body>
-  <div class="dim" id="dimTop"></div>
-  <div class="dim" id="dimBottom"></div>
-  <div class="dim" id="dimLeft"></div>
-  <div class="dim" id="dimRight"></div>
-
   <div class="crop-box" id="cropBox">
     <div class="corner tl"></div>
     <div class="corner tr"></div>
@@ -136,18 +127,17 @@
     const st = {
       sourceWidth: 1280,
       sourceHeight: 720,
-      crop: { x: 40, y: 60, width: 1200, height: 580 },
+      crop: { x: 320, y: 180, width: 520, height: 292 },
       locked: false,
+      aspect: "free",
     };
 
     const el = {
-      dimTop: document.getElementById("dimTop"),
-      dimBottom: document.getElementById("dimBottom"),
-      dimLeft: document.getElementById("dimLeft"),
-      dimRight: document.getElementById("dimRight"),
       cropBox: document.getElementById("cropBox"),
       cropLabel: document.getElementById("cropLabel"),
     };
+
+    let drag = null;
 
     function formatRatio(w, h) {
       const r = Math.max(1, w) / Math.max(1, h);
@@ -156,6 +146,13 @@
       if (Math.abs(r - 1) < 0.04) return "1:1";
       if (Math.abs(r - 16/10) < 0.04) return "16:10";
       return r.toFixed(2) + ":1";
+    }
+
+    function targetRatioVal(aspect) {
+      if (aspect === "16:9") return 16 / 9;
+      if (aspect === "4:3") return 4 / 3;
+      if (aspect === "1:1") return 1;
+      return null;
     }
 
     function clampCrop() {
@@ -167,24 +164,50 @@
     }
 
     let regionTimer = null;
-    function syncLockedRegion() {
+    function syncWindowRegion() {
+      if (drag) return;
       clearTimeout(regionTimer);
       regionTimer = setTimeout(() => {
-        if (!st.locked) return;
+        if (drag) return;
         const dpr = window.devicePixelRatio || 1;
+        const vpW = Math.round(window.innerWidth * dpr);
+        const vpH = Math.round(window.innerHeight * dpr);
         const cb = el.cropBox.getBoundingClientRect();
-        const b = Math.max(3, Math.round(3 * dpr));
-        const rects = [
-          { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: Math.round(cb.width * dpr), height: b },
-          { x: Math.round(cb.left * dpr), y: Math.round((cb.bottom * dpr) - b), width: Math.round(cb.width * dpr), height: b },
-          { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
-          { x: Math.round((cb.right * dpr) - b), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
-        ];
-        invoke("set_overlay_passthrough", { rects }).catch(() => {});
-      }, 20);
+
+        if (st.locked) {
+          // Locked ("Tembus") mode: ONLY thin green border strips catch mouse; everything else passes straight through
+          const b = Math.max(3, Math.round(3 * dpr));
+          const rects = [
+            { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: Math.round(cb.width * dpr), height: b },
+            { x: Math.round(cb.left * dpr), y: Math.round((cb.bottom * dpr) - b), width: Math.round(cb.width * dpr), height: b },
+            { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
+            { x: Math.round((cb.right * dpr) - b), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
+          ];
+          invoke("set_overlay_passthrough", { rects }).catch(() => {});
+        } else {
+          // Interactive ("Atur") mode: ONLY the crop box + handles + label catch mouse; outside clicks pass straight through!
+          const pad = Math.max(10, Math.round(14 * dpr));
+          const lb = el.cropLabel.getBoundingClientRect();
+          const boxX = Math.max(0, Math.floor(cb.left * dpr) - pad);
+          const boxY = Math.max(0, Math.floor(cb.top * dpr) - pad);
+          const boxR = Math.min(vpW, Math.ceil(cb.right * dpr) + pad);
+          const boxB = Math.min(vpH, Math.ceil(cb.bottom * dpr) + pad);
+
+          const lbX = Math.max(0, Math.floor(lb.left * dpr) - 4);
+          const lbY = Math.max(0, Math.floor(lb.top * dpr) - 4);
+          const lbR = Math.min(vpW, Math.ceil(lb.right * dpr) + 4);
+          const lbB = Math.min(vpH, Math.ceil(lb.bottom * dpr) + 4);
+
+          const rects = [
+            { x: boxX, y: boxY, width: Math.max(1, boxR - boxX), height: Math.max(1, boxB - boxY) },
+            { x: lbX, y: lbY, width: Math.max(1, lbR - lbX), height: Math.max(1, lbB - lbY) },
+          ];
+          invoke("set_overlay_passthrough", { rects }).catch(() => {});
+        }
+      }, 24);
     }
 
-    function render() {
+    function render(updateRegion = true) {
       const vw = Math.max(1, window.innerWidth);
       const vh = Math.max(1, window.innerHeight);
       const sx = vw / Math.max(1, st.sourceWidth);
@@ -206,13 +229,8 @@
       el.cropLabel.style.left = left + "px";
       el.cropLabel.style.top = Math.max(4, top - 24) + "px";
 
-      el.dimTop.style.cssText = `left:0;top:0;width:${vw}px;height:${top}px;`;
-      el.dimBottom.style.cssText = `left:0;top:${top + height}px;width:${vw}px;height:${Math.max(0, vh - (top + height))}px;`;
-      el.dimLeft.style.cssText = `left:0;top:${top}px;width:${left}px;height:${height}px;`;
-      el.dimRight.style.cssText = `left:${left + width}px;top:${top}px;width:${Math.max(0, vw - (left + width))}px;height:${height}px;`;
-
       document.body.classList.toggle("locked", st.locked);
-      if (st.locked) syncLockedRegion();
+      if (updateRegion) syncWindowRegion();
     }
 
     let emitTimer = null;
@@ -230,13 +248,14 @@
       }, 24);
     }
 
-    let drag = null;
     el.cropBox.addEventListener("pointerdown", (e) => {
       if (st.locked) return;
       const dir = e.target.dataset?.dir || "move";
       drag = { dir, startX: e.clientX, startY: e.clientY, orig: { ...st.crop } };
       document.body.classList.add("dragging");
       el.cropBox.setPointerCapture(e.pointerId);
+      // Temporarily allow full window during drag so box/label never clips visually; dock stays above in Z-order
+      invoke("set_overlay_passthrough", { rects: [] }).catch(() => {});
       e.preventDefault();
     });
 
@@ -265,18 +284,30 @@
           y = Math.min(maxY, Math.max(0, o.y + dy));
           height = o.y + o.height - y;
         }
+        const tr = targetRatioVal(st.aspect);
+        if (tr) {
+          if (drag.dir === "n" || drag.dir === "s") {
+            width = height * tr;
+          } else {
+            height = width / tr;
+          }
+        }
       }
 
       st.crop = { x, y, width, height };
       clampCrop();
-      render();
+      render(false);
       pushCropToBackend();
     });
 
-    el.cropBox.addEventListener("pointerup", () => {
+    function endDrag() {
+      if (!drag) return;
       drag = null;
       document.body.classList.remove("dragging");
-    });
+      syncWindowRegion();
+    }
+    el.cropBox.addEventListener("pointerup", endDrag);
+    el.cropBox.addEventListener("pointercancel", endDrag);
 
     window.addEventListener("keydown", (e) => {
       if (st.locked) return;
@@ -288,11 +319,11 @@
       else return;
       e.preventDefault();
       clampCrop();
-      render();
+      render(true);
       pushCropToBackend();
     });
 
-    window.addEventListener("resize", render);
+    window.addEventListener("resize", () => render(true));
 
     listen("overlay-sync", (event) => {
       const p = event.payload;
@@ -301,8 +332,9 @@
       st.sourceHeight = Math.max(1, p.source_height || st.sourceHeight);
       if (p.crop) st.crop = { ...p.crop };
       st.locked = Boolean(p.locked);
+      if (typeof p.aspect === "string") st.aspect = p.aspect;
       clampCrop();
-      render();
+      render(true);
     });
 
     listen("overlay-source-resized", (event) => {
@@ -311,7 +343,7 @@
       st.sourceWidth = Math.max(1, r.width);
       st.sourceHeight = Math.max(1, r.height);
       clampCrop();
-      render();
+      render(true);
     });
 
     listen("overlay-visibility-restored", (event) => {
@@ -321,11 +353,10 @@
         st.sourceHeight = Math.max(1, r.height);
         clampCrop();
       }
-      render();
-      if (st.locked) syncLockedRegion();
+      render(true);
     });
 
-    render();
+    render(true);
   </script>
 </body>
 </html>

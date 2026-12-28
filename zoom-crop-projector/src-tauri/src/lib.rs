@@ -51,6 +51,7 @@ struct OverlaySyncPayload {
     source_height: i32,
     crop: CropRect,
     locked: bool,
+    aspect: String,
 }
 
 fn get_hwnd(window: &WebviewWindow) -> Result<isize, String> {
@@ -149,14 +150,28 @@ fn get_windows(app: AppHandle) -> Result<Vec<WindowInfo>, String> {
     win32_windows::list_windows(&exclude)
 }
 
+fn raise_dock_above_overlay(app: &AppHandle) {
+    let dock_hwnd = app
+        .get_webview_window("main")
+        .and_then(|w| get_hwnd(&w).ok())
+        .unwrap_or(0);
+    let ov_hwnd = app
+        .get_webview_window("crop_overlay")
+        .and_then(|w| get_hwnd(&w).ok())
+        .unwrap_or(0);
+    win32_overlay::ensure_dock_above_overlay(dock_hwnd, ov_hwnd);
+}
+
 #[tauri::command]
 fn resize_main_dock(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
     let main_win = app
         .get_webview_window("main")
         .ok_or_else(|| "Jendela floating tidak ditemukan.".to_string())?;
-    main_win
+    let res = main_win
         .set_size(LogicalSize::new(width.max(180.0), height.max(48.0)))
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string());
+    raise_dock_above_overlay(&app);
+    res
 }
 
 #[tauri::command]
@@ -177,6 +192,7 @@ fn position_dock_top_center(app: AppHandle, width: f64) -> Result<(), String> {
             let _ = main_win.set_position(PhysicalPosition::new(x, y));
         }
     }
+    raise_dock_above_overlay(&app);
     Ok(())
 }
 
@@ -185,6 +201,7 @@ fn start_drag_dock(app: AppHandle) -> Result<(), String> {
     let main_win = app
         .get_webview_window("main")
         .ok_or_else(|| "Jendela floating tidak ditemukan.".to_string())?;
+    raise_dock_above_overlay(&app);
     main_win.start_dragging().map_err(|e| e.to_string())
 }
 
@@ -433,6 +450,7 @@ fn sync_overlay_view(
     state: State<'_, AppState>,
     crop: CropRect,
     locked: bool,
+    aspect: String,
 ) -> Result<(), String> {
     let maybe_cfg = {
         let mut cfg_guard = state.overlay_config.lock().map_err(|e| e.to_string())?;
@@ -454,18 +472,13 @@ fn sync_overlay_view(
                     source_height: rect.height,
                     crop,
                     locked,
+                    aspect,
                 },
             );
         }
     }
 
-    if !locked {
-        if let Some(ov_win) = app.get_webview_window("crop_overlay") {
-            if let Ok(hwnd) = get_hwnd(&ov_win) {
-                let _ = win32_overlay::apply_overlay_region(hwnd, &[]);
-            }
-        }
-    }
+    raise_dock_above_overlay(&app);
     Ok(())
 }
 
@@ -476,6 +489,7 @@ fn show_floating_crop(
     config: ProjectionConfig,
     focus_source: bool,
     locked: bool,
+    aspect: String,
 ) -> Result<WindowRect, String> {
     let overlay_win = app
         .get_webview_window("crop_overlay")
@@ -492,14 +506,10 @@ fn show_floating_crop(
         win32_overlay::focus_source_window(config.source_hwnd);
     }
 
-    if !locked {
-        win32_overlay::apply_overlay_region(overlay_hwnd, &[])?;
-    }
-
     let initial_show =
         focus_source || win32_overlay::is_source_foreground(config.source_hwnd, overlay_hwnd, dock_hwnd);
 
-    win32_overlay::position_overlay_window(overlay_hwnd, &rect, initial_show)?;
+    win32_overlay::position_overlay_window(overlay_hwnd, dock_hwnd, &rect, initial_show)?;
 
     if let Ok(mut cfg) = state.overlay_config.lock() {
         *cfg = Some(config.clone());
@@ -515,6 +525,7 @@ fn show_floating_crop(
             source_height: rect.height,
             crop: config.crop.clone(),
             locked,
+            aspect,
         },
     );
 
@@ -579,6 +590,7 @@ fn show_floating_crop(
                         }
                         let _ = win32_overlay::position_overlay_window(
                             ov_hwnd,
+                            cur_dock_hwnd,
                             &next_rect,
                             !last_visible,
                         );
@@ -590,6 +602,9 @@ fn show_floating_crop(
                         }
                         last_rect = Some(next_rect);
                         last_visible = true;
+                    } else {
+                        // Keep dock pinned strictly above overlay
+                        win32_overlay::ensure_dock_above_overlay(cur_dock_hwnd, ov_hwnd);
                     }
                 }
                 _ => {
@@ -617,7 +632,9 @@ fn set_overlay_passthrough(app: AppHandle, rects: Vec<RegionRect>) -> Result<(),
         .get_webview_window("crop_overlay")
         .ok_or_else(|| "Jendela viewfinder tidak ditemukan.".to_string())?;
     let overlay_hwnd = get_hwnd(&overlay_win)?;
-    win32_overlay::apply_overlay_region(overlay_hwnd, &rects)
+    let res = win32_overlay::apply_overlay_region(overlay_hwnd, &rects);
+    raise_dock_above_overlay(&app);
+    res
 }
 
 #[tauri::command]
