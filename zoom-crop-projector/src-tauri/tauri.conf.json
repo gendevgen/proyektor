@@ -11,14 +11,17 @@
     "windows": [
       {
         "label": "main",
-        "title": "gendev Crop Proyektor — Panel Operator",
+        "title": "gendev Crop Proyektor",
         "url": "index.html",
-        "width": 1080,
-        "height": 740,
-        "minWidth": 880,
-        "minHeight": 620,
-        "resizable": true,
-        "center": true
+        "width": 830,
+        "height": 58,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": false,
+        "resizable": false,
+        "shadow": false,
+        "center": false
       },
       {
         "label": "projector",
@@ -35,7 +38,7 @@
       },
       {
         "label": "crop_overlay",
-        "title": "gendev Crop Floating",
+        "title": "gendev Crop Viewfinder",
         "url": "overlay.html",
         "width": 1280,
         "height": 720,

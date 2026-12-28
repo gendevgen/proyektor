@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TopBar } from "./components/TopBar";
-import { Sidebar } from "./components/Sidebar";
-import { CropStage } from "./components/CropStage";
+import { Layers } from "lucide-react";
+import { FloatingCropStage } from "./components/CropStage";
 import { ProjectorCanvas } from "./components/ProjectorCanvas";
 import {
   CropPreset,
@@ -55,7 +54,7 @@ function StandaloneProjectorRoute() {
     <div className="w-full h-full bg-black relative">
       {!payload.active ? (
         <div className="w-full h-full flex items-center justify-center text-[#4b5563] text-[13px] select-none">
-          Menunggu sinyal dari Panel Operator gendev Crop Proyektor...
+          Menunggu sinyal dari gendev Crop Proyektor...
         </div>
       ) : (
         <ProjectorCanvas
@@ -84,7 +83,7 @@ function StandaloneProjectorRoute() {
   );
 }
 
-function OperatorPanel() {
+function FloatingCropApp() {
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
   const [selectedMonitorId, setSelectedMonitorId] = useState("");
   const [windows, setWindows] = useState<SourceWindow[]>([
@@ -108,9 +107,8 @@ function OperatorPanel() {
   const [frozen, setFrozen] = useState(false);
   const [clickThrough, setClickThrough] = useState(true);
   const [clientAreaOnly, setClientAreaOnly] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(false);
   const [projectorLive, setProjectorLive] = useState(false);
-  const [floatingCropActive, setFloatingCropActive] = useState(false);
+  const [dockVisible, setDockVisible] = useState(true);
   const [presets, setPresets] = useState<CropPreset[]>(() => loadPresets());
   const [toast, setToast] = useState<{
     message: string;
@@ -131,7 +129,7 @@ function OperatorPanel() {
     }
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
-    }, 3200);
+    }, 3000);
   }, []);
 
   const activeWindow =
@@ -140,14 +138,12 @@ function OperatorPanel() {
     monitors.find((m) => m.id === selectedMonitorId) ?? monitors[0] ?? null;
   const hasExternalMonitor = monitors.some((m) => !m.isPrimary);
   const projectorDisconnected = !hasExternalMonitor;
-  const activeStream =
-    activeWindow?.kind === "capture" ? liveStream : null;
+  const activeStream = activeWindow?.kind === "capture" ? liveStream : null;
   const activePreviewUrl =
     activeWindow?.kind === "capture"
       ? null
       : (activeWindow?.previewUrl ?? null);
 
-  // Stop MediaStream cleanly on unmount
   useEffect(() => {
     return () => {
       if (liveStreamRef.current) {
@@ -181,7 +177,6 @@ function OperatorPanel() {
     refreshMonitors(true, false);
   }, [refreshMonitors]);
 
-  // Setup BroadcastChannel so optional second browser tab stays synced
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const ch = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
@@ -246,39 +241,31 @@ function OperatorPanel() {
       showToast("Monitor proyektor eksternal berhasil terdeteksi!");
     } else {
       showToast(
-        "Mode Extend aktif (browser simulasi). Untuk Win+P DisplaySwitch asli gunakan aplikasi desktop Windows."
+        "Mode Extend aktif (browser). Untuk Win+P asli gunakan file .exe Windows."
       );
     }
   }, [refreshMonitors, showToast]);
 
-  const handleMediaDimensions = useCallback((w: number, h: number) => {
-    const changed =
-      prevSizeRef.current.w !== w || prevSizeRef.current.h !== h;
-    prevSizeRef.current = { w, h };
-    setSourceWidth(w);
-    setSourceHeight(h);
-    setWindows((prev) =>
-      prev.map((win) =>
-        win.id === selectedWindowId ? { ...win, width: w, height: h } : win
-      )
-    );
-    if (changed) {
-      setCrop({ x: 0, y: 0, width: w, height: h });
-    } else {
-      setCrop((prev) => clampCrop(prev, w, h));
-    }
-  }, [selectedWindowId]);
-
-  const handleRefreshWindows = useCallback(() => {
-    setWindows((prev) => {
-      const sorted = [...prev].sort((a, b) => {
-        if (a.isZoom !== b.isZoom) return a.isZoom ? -1 : 1;
-        return a.title.toLowerCase().localeCompare(b.title.toLowerCase());
-      });
-      return sorted;
-    });
-    showToast("Daftar jendela diperbarui.");
-  }, [showToast]);
+  const handleMediaDimensions = useCallback(
+    (w: number, h: number) => {
+      const changed =
+        prevSizeRef.current.w !== w || prevSizeRef.current.h !== h;
+      prevSizeRef.current = { w, h };
+      setSourceWidth(w);
+      setSourceHeight(h);
+      setWindows((prev) =>
+        prev.map((win) =>
+          win.id === selectedWindowId ? { ...win, width: w, height: h } : win
+        )
+      );
+      if (changed) {
+        setCrop({ x: 0, y: 0, width: w, height: h });
+      } else {
+        setCrop((prev) => clampCrop(prev, w, h));
+      }
+    },
+    [selectedWindowId]
+  );
 
   const handleCaptureScreen = useCallback(async () => {
     if (!navigator.mediaDevices?.getDisplayMedia) {
@@ -295,7 +282,6 @@ function OperatorPanel() {
         audio: false,
       });
 
-      // Stop previous live stream if any
       if (liveStreamRef.current) {
         liveStreamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -330,7 +316,7 @@ function OperatorPanel() {
         ...prev.filter((w) => w.kind !== "capture"),
       ]);
       setSelectedWindowId(captureId);
-      showToast("Jendela sumber live berhasil dihubungkan!");
+      showToast("Jendela sumber live terhubung!");
     } catch {
       showToast("Tangkapan layar dibatalkan.", true);
     }
@@ -340,7 +326,8 @@ function OperatorPanel() {
     (file: File) => {
       const reader = new FileReader();
       reader.onload = () => {
-        const dataUrl = typeof reader.result === "string" ? reader.result : null;
+        const dataUrl =
+          typeof reader.result === "string" ? reader.result : null;
         if (!dataUrl) return;
         const imgId = `img-${Date.now()}`;
         const lower = file.name.toLowerCase();
@@ -356,34 +343,12 @@ function OperatorPanel() {
         };
         setWindows((prev) => [newWin, ...prev]);
         setSelectedWindowId(imgId);
-        showToast(`Gambar "${file.name}" dimuat sebagai sumber.`);
+        showToast(`Gambar "${file.name}" dimuat.`);
       };
       reader.readAsDataURL(file);
     },
     [showToast]
   );
-
-  const handleRefreshPreview = useCallback(() => {
-    if (!activeWindow) {
-      showToast("Pilih jendela sumber terlebih dahulu.", true);
-      return;
-    }
-    if (sourceWidth > 0 && sourceHeight > 0) {
-      setCrop((prev) => clampCrop(prev, sourceWidth, sourceHeight));
-    }
-    showToast("Preview diperbarui.");
-  }, [activeWindow, sourceWidth, sourceHeight, showToast]);
-
-  // Optional 2-second auto-refresh timer matching original app.js
-  useEffect(() => {
-    if (!autoRefresh) return;
-    const id = window.setInterval(() => {
-      if (sourceWidth > 0 && sourceHeight > 0) {
-        setCrop((prev) => clampCrop(prev, sourceWidth, sourceHeight));
-      }
-    }, 2000);
-    return () => window.clearInterval(id);
-  }, [autoRefresh, sourceWidth, sourceHeight]);
 
   const handleToggleProjector = useCallback(() => {
     if (projectorLive) {
@@ -393,7 +358,7 @@ function OperatorPanel() {
       showToast("Proyektor dihentikan.");
     } else {
       if (!activeWindow) {
-        showToast("Pilih jendela Zoom terlebih dahulu.", true);
+        showToast("Pilih sumber terlebih dahulu.", true);
         return;
       }
       if (!selectedMonitorId) {
@@ -401,25 +366,9 @@ function OperatorPanel() {
         return;
       }
       setProjectorLive(true);
-      showToast("Tampilan crop sedang tayang di proyektor!");
+      showToast("Tampilan crop tayang di proyektor!");
     }
   }, [projectorLive, activeWindow, selectedMonitorId, showToast]);
-
-  const handleToggleFloatingCrop = useCallback(() => {
-    if (!activeWindow) {
-      showToast("Pilih jendela sumber terlebih dahulu.", true);
-      return;
-    }
-    setFloatingCropActive((prev) => {
-      const next = !prev;
-      showToast(
-        next
-          ? "Crop Floating aktif di atas jendela sumber! Di aplikasi .exe Windows, bingkai ini melayang langsung di atas Zoom."
-          : "Crop Floating ditutup."
-      );
-      return next;
-    });
-  }, [activeWindow, showToast]);
 
   const handleToggleBlackout = useCallback(() => {
     setBlackout((prev) => !prev);
@@ -433,15 +382,10 @@ function OperatorPanel() {
     });
   }, []);
 
-  const handleResetCrop = useCallback(() => {
-    if (!sourceWidth || !sourceHeight) return;
-    setCrop({ x: 0, y: 0, width: sourceWidth, height: sourceHeight });
-  }, [sourceWidth, sourceHeight]);
-
   const handleZoomPreset = useCallback(() => {
     if (!sourceWidth || !sourceHeight) return;
     setCrop(computeZoomBarTrim(sourceWidth, sourceHeight, clientAreaOnly));
-    showToast("Toolbar Zoom dipotong. Sesuaikan tepi merah bila perlu.");
+    showToast("Toolbar Zoom dipotong.");
   }, [sourceWidth, sourceHeight, clientAreaOnly, showToast]);
 
   const handleSavePreset = useCallback(
@@ -490,131 +434,100 @@ function OperatorPanel() {
     [presets]
   );
 
-  // Keyboard shortcuts matching original app.js (Ctrl+P, Ctrl+B, Ctrl+F, Ctrl+R, Esc)
+  const handleOpenProjectorTab = useCallback(() => {
+    const url = `${window.location.origin}${window.location.pathname}#projector`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    showToast("Buka tab baru ke #projector (tautan disalin).");
+  }, [showToast]);
+
+  // Global shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isField =
         target?.tagName === "INPUT" || target?.tagName === "SELECT";
-
-      if (e.key === "Escape" && projectorLive) {
-        setProjectorLive(false);
-        setBlackout(false);
-        setFrozen(false);
-        showToast("Proyektor dihentikan.");
-        return;
-      }
-
       if (isField || !e.ctrlKey) return;
       const key = e.key.toLowerCase();
       if (key === "p") {
         e.preventDefault();
         handleToggleProjector();
-      } else if (key === "g") {
-        e.preventDefault();
-        handleToggleFloatingCrop();
       } else if (key === "b") {
         e.preventDefault();
         handleToggleBlackout();
       } else if (key === "f") {
         e.preventDefault();
         handleToggleFreeze();
-      } else if (key === "r") {
+      } else if (key === "g") {
         e.preventDefault();
-        handleRefreshPreview();
+        setDockVisible((v) => !v);
       }
     };
-
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    projectorLive,
-    handleToggleProjector,
-    handleToggleFloatingCrop,
-    handleToggleBlackout,
-    handleToggleFreeze,
-    handleRefreshPreview,
-    showToast,
-  ]);
+  }, [handleToggleProjector, handleToggleBlackout, handleToggleFreeze]);
 
   return (
-    <div className="w-full h-full flex flex-col bg-bg text-text overflow-hidden">
-      <TopBar
+    <div className="w-full h-full relative bg-[#0b0d11] text-text overflow-hidden">
+      <FloatingCropStage
+        windows={windows}
+        selectedWindowId={selectedWindowId}
+        onSelectWindow={setSelectedWindowId}
+        onCaptureScreen={handleCaptureScreen}
+        onUploadImage={handleUploadImage}
+        isLiveCaptureActive={Boolean(liveStream)}
+        monitors={monitors}
+        selectedMonitorId={selectedMonitorId}
+        onSelectMonitor={setSelectedMonitorId}
+        onRefreshMonitors={() => {
+          refreshMonitors(false, false);
+          showToast("Daftar layar diperbarui.");
+        }}
+        onActivateExtend={handleActivateExtend}
+        onOpenProjectorTab={handleOpenProjectorTab}
+        projectorDisconnected={projectorDisconnected}
+        previewUrl={activePreviewUrl}
+        liveStream={activeStream}
+        sourceTitle={activeWindow?.title ?? "Jendela Sumber"}
+        sourceWidth={sourceWidth}
+        sourceHeight={sourceHeight}
+        crop={crop}
+        scaleMode={scaleMode}
+        opacityPct={opacityPct}
+        clickThrough={clickThrough}
+        clientAreaOnly={clientAreaOnly}
+        dockVisible={dockVisible}
         projectorLive={projectorLive}
-        floatingCropActive={floatingCropActive}
-        blackout={blackout}
         frozen={frozen}
-        onToggleFloatingCrop={handleToggleFloatingCrop}
-        onToggleBlackout={handleToggleBlackout}
-        onToggleFreeze={handleToggleFreeze}
+        blackout={blackout}
+        onChangeCrop={setCrop}
+        onChangeScaleMode={setScaleMode}
+        onChangeOpacityPct={setOpacityPct}
+        onToggleClickThrough={setClickThrough}
+        onToggleClientArea={setClientAreaOnly}
+        onZoomPreset={handleZoomPreset}
+        onCloseDock={() => setDockVisible(false)}
         onToggleProjector={handleToggleProjector}
+        onToggleFreeze={handleToggleFreeze}
+        onToggleBlackout={handleToggleBlackout}
+        onMediaDimensions={handleMediaDimensions}
+        presets={presets}
+        onSavePreset={handleSavePreset}
+        onLoadPreset={handleLoadPreset}
+        onDeletePreset={handleDeletePreset}
+        toast={toast}
       />
 
-      <main className="flex-1 min-h-0 grid grid-cols-[308px_1fr]">
-        <Sidebar
-          monitors={monitors}
-          selectedMonitorId={selectedMonitorId}
-          onRefreshMonitors={() => {
-            refreshMonitors(false, false);
-            showToast("Daftar monitor diperbarui.");
-          }}
-          onActivateExtend={handleActivateExtend}
-          onSelectMonitor={setSelectedMonitorId}
-          windows={windows}
-          selectedWindowId={selectedWindowId}
-          onRefreshWindows={handleRefreshWindows}
-          onSelectWindow={setSelectedWindowId}
-          onCaptureScreen={handleCaptureScreen}
-          onUploadImage={handleUploadImage}
-          floatingCropActive={floatingCropActive}
-          onToggleFloatingCrop={handleToggleFloatingCrop}
-          clientAreaOnly={clientAreaOnly}
-          onToggleClientArea={setClientAreaOnly}
-          onRefreshPreview={handleRefreshPreview}
-          autoRefresh={autoRefresh}
-          onToggleAutoRefresh={setAutoRefresh}
-          scaleMode={scaleMode}
-          onChangeScaleMode={setScaleMode}
-          opacityPct={opacityPct}
-          onChangeOpacityPct={setOpacityPct}
-          clickThrough={clickThrough}
-          onToggleClickThrough={setClickThrough}
-          presets={presets}
-          onSavePreset={handleSavePreset}
-          onLoadPreset={handleLoadPreset}
-          onDeletePreset={handleDeletePreset}
-          isLiveCaptureActive={Boolean(liveStream)}
-        />
-
-        <CropStage
-          previewUrl={activePreviewUrl}
-          liveStream={activeStream}
-          sourceTitle={activeWindow?.title ?? "Jendela Sumber"}
-          sourceWidth={sourceWidth}
-          sourceHeight={sourceHeight}
-          crop={crop}
-          scaleMode={scaleMode}
-          clientAreaOnly={clientAreaOnly}
-          floatingCropActive={floatingCropActive}
-          projectorLive={projectorLive}
-          frozen={frozen}
-          blackout={blackout}
-          onChangeCrop={setCrop}
-          onChangeScaleMode={setScaleMode}
-          onZoomPreset={handleZoomPreset}
-          onResetCrop={handleResetCrop}
-          onToggleFloatingCrop={handleToggleFloatingCrop}
-          onToggleProjector={handleToggleProjector}
-          onToggleFreeze={handleToggleFreeze}
-          onToggleBlackout={handleToggleBlackout}
-          onMediaDimensions={handleMediaDimensions}
-          presets={presets}
-          onSavePreset={handleSavePreset}
-          onLoadPreset={handleLoadPreset}
-          onDeletePreset={handleDeletePreset}
-          toast={toast}
-        />
-      </main>
+      {/* Minimal re-open button when floating dock is closed in web mode */}
+      {!dockVisible && (
+        <button
+          type="button"
+          onClick={() => setDockVisible(true)}
+          className="fixed top-4 right-4 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-[10px] bg-[#13161c]/95 hover:bg-[#1f242e] border border-white/15 text-text text-[12px] font-semibold shadow-[0_10px_28px_rgba(0,0,0,0.6)] cursor-pointer transition-colors"
+        >
+          <Layers className="w-3.5 h-3.5 text-[#60a5fa]" />
+          <span>Buka Floating</span>
+        </button>
+      )}
 
       {projectorLive && (
         <ProjectorCanvas
@@ -656,5 +569,5 @@ export default function App() {
     return <StandaloneProjectorRoute />;
   }
 
-  return <OperatorPanel />;
+  return <FloatingCropApp />;
 }

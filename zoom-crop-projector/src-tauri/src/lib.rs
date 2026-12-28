@@ -6,20 +6,22 @@ mod win32_windows;
 
 use models::{
     CropRect, MonitorInfo, ProjectionConfig, RegionRect, ScaleMode, WindowInfo, WindowRect,
-    WindowSnapshot,
 };
 use serde::Serialize;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex,
 };
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewWindow, WindowEvent,
+};
 use win32_dwm::DwmProjectorState;
 
 struct AppState {
     dwm: Mutex<DwmProjectorState>,
     overlay_running: Arc<AtomicBool>,
+    overlay_generation: Arc<AtomicU64>,
     projector_watchdog_running: Arc<AtomicBool>,
     overlay_config: Mutex<Option<ProjectionConfig>>,
     projector_live: Mutex<bool>,
@@ -48,11 +50,7 @@ struct OverlaySyncPayload {
     source_width: i32,
     source_height: i32,
     crop: CropRect,
-    scale_mode: String,
-    projector_live: bool,
-    blackout: bool,
-    frozen: bool,
-    client_area_only: bool,
+    locked: bool,
 }
 
 fn get_hwnd(window: &WebviewWindow) -> Result<isize, String> {
@@ -87,34 +85,32 @@ fn check_projector_disconnected(target_monitor_id: &str) -> bool {
     }
 }
 
-fn emit_overlay_sync(app: &AppHandle, cfg: &ProjectionConfig, projector_live: bool) {
-    if let Ok(rect) = win32_overlay::get_source_window_rect(cfg.source_hwnd, cfg.client_area_only) {
-        let _ = app.emit_to(
-            "crop_overlay",
-            "overlay-sync",
-            OverlaySyncPayload {
-                source_width: rect.width,
-                source_height: rect.height,
-                crop: cfg.crop.clone(),
-                scale_mode: scale_mode_name(&cfg.scale_mode).to_string(),
-                projector_live,
-                blackout: cfg.blackout,
-                frozen: cfg.frozen,
-                client_area_only: cfg.client_area_only,
-            },
-        );
-    }
-}
-
 fn stop_overlay_internal(app: &AppHandle, state: &AppState) {
+    let stop_gen = state.overlay_generation.fetch_add(1, Ordering::SeqCst) + 1;
     state.overlay_running.store(false, Ordering::SeqCst);
+
     if let Some(overlay_win) = app.get_webview_window("crop_overlay") {
         if let Ok(hwnd) = get_hwnd(&overlay_win) {
-            let _ = win32_overlay::apply_overlay_region(hwnd, &[]);
+            win32_overlay::set_overlay_visible(hwnd, false);
         }
-        let _ = overlay_win.hide();
+
+        let app_clone = app.clone();
+        let gen_ref = state.overlay_generation.clone();
+        let ov_clone = overlay_win.clone();
+        let _ = app.run_on_main_thread(move || {
+            if gen_ref.load(Ordering::SeqCst) != stop_gen {
+                return;
+            }
+            if let Ok(hwnd) = get_hwnd(&ov_clone) {
+                let _ = win32_overlay::apply_overlay_region(hwnd, &[]);
+                win32_overlay::set_overlay_visible(hwnd, false);
+            }
+            let _ = ov_clone.hide();
+            let _ = app_clone.emit("overlay-closed", ());
+        });
     }
-    let _ = app.emit_to("main", "overlay-closed", ());
+
+    let _ = app.emit("overlay-closed", ());
 }
 
 fn stop_projector_internal(app: &AppHandle, state: &AppState) {
@@ -127,13 +123,6 @@ fn stop_projector_internal(app: &AppHandle, state: &AppState) {
     }
     if let Ok(mut live) = state.projector_live.lock() {
         *live = false;
-    }
-    if state.overlay_running.load(Ordering::SeqCst) {
-        if let Ok(cfg_guard) = state.overlay_config.lock() {
-            if let Some(cfg) = cfg_guard.as_ref() {
-                emit_overlay_sync(app, cfg, false);
-            }
-        }
     }
 }
 
@@ -161,8 +150,62 @@ fn get_windows(app: AppHandle) -> Result<Vec<WindowInfo>, String> {
 }
 
 #[tauri::command]
-fn capture_preview(hwnd: isize, client_area_only: bool) -> Result<WindowSnapshot, String> {
-    win32_windows::capture_window_snapshot(hwnd, client_area_only)
+fn resize_main_dock(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    let main_win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Jendela floating tidak ditemukan.".to_string())?;
+    main_win
+        .set_size(LogicalSize::new(width.max(180.0), height.max(48.0)))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn position_dock_top_center(app: AppHandle, width: f64) -> Result<(), String> {
+    let main_win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Jendela floating tidak ditemukan.".to_string())?;
+    if let Ok(monitors) = win32_display::list_monitors() {
+        if let Some(primary) = monitors
+            .iter()
+            .find(|m| m.is_primary)
+            .or_else(|| monitors.first())
+        {
+            let scale = main_win.scale_factor().unwrap_or(1.0);
+            let dock_w_px = (width * scale).round() as i32;
+            let x = primary.x + ((primary.width - dock_w_px) / 2).max(0);
+            let y = primary.y + (12.0 * scale).round() as i32;
+            let _ = main_win.set_position(PhysicalPosition::new(x, y));
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn start_drag_dock(app: AppHandle) -> Result<(), String> {
+    let main_win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Jendela floating tidak ditemukan.".to_string())?;
+    main_win.start_dragging().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn exit_app(app: AppHandle, state: State<'_, AppState>) {
+    state.overlay_generation.fetch_add(1, Ordering::SeqCst);
+    state.overlay_running.store(false, Ordering::SeqCst);
+    state.projector_watchdog_running.store(false, Ordering::SeqCst);
+    if let Ok(mut dwm_guard) = state.dwm.lock() {
+        win32_dwm::unregister_thumbnail(&mut dwm_guard);
+    }
+    if let Some(ov_win) = app.get_webview_window("crop_overlay") {
+        if let Ok(hwnd) = get_hwnd(&ov_win) {
+            win32_overlay::set_overlay_visible(hwnd, false);
+        }
+        let _ = ov_win.close();
+    }
+    if let Some(proj_win) = app.get_webview_window("projector") {
+        let _ = proj_win.close();
+    }
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -304,10 +347,6 @@ fn start_or_update_projector(
         });
     }
 
-    if state.overlay_running.load(Ordering::SeqCst) {
-        emit_overlay_sync(&app, &config, true);
-    }
-
     Ok(())
 }
 
@@ -330,6 +369,15 @@ fn update_live_crop(
     state: State<'_, AppState>,
     config: ProjectionConfig,
 ) -> Result<(), String> {
+    if let Ok(mut cfg) = state.overlay_config.lock() {
+        *cfg = Some(config.clone());
+    }
+
+    let projector_live = state.projector_live.lock().map(|l| *l).unwrap_or(false);
+    if !projector_live {
+        return Ok(());
+    }
+
     let proj_win = app
         .get_webview_window("projector")
         .ok_or_else(|| "Jendela proyektor tidak ditemukan.".to_string())?;
@@ -376,10 +424,48 @@ fn update_live_crop(
         config.client_area_only,
     )?;
 
-    if let Ok(mut cfg) = state.overlay_config.lock() {
-        *cfg = Some(config.clone());
+    Ok(())
+}
+
+#[tauri::command]
+fn sync_overlay_view(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    crop: CropRect,
+    locked: bool,
+) -> Result<(), String> {
+    let maybe_cfg = {
+        let mut cfg_guard = state.overlay_config.lock().map_err(|e| e.to_string())?;
+        if let Some(cfg) = cfg_guard.as_mut() {
+            cfg.crop = crop.clone();
+            Some(cfg.clone())
+        } else {
+            None
+        }
+    };
+
+    if let Some(cfg) = maybe_cfg {
+        if let Ok(rect) = win32_overlay::get_source_window_rect(cfg.source_hwnd, cfg.client_area_only) {
+            let _ = app.emit_to(
+                "crop_overlay",
+                "overlay-sync",
+                OverlaySyncPayload {
+                    source_width: rect.width,
+                    source_height: rect.height,
+                    crop,
+                    locked,
+                },
+            );
+        }
     }
 
+    if !locked {
+        if let Some(ov_win) = app.get_webview_window("crop_overlay") {
+            if let Ok(hwnd) = get_hwnd(&ov_win) {
+                let _ = win32_overlay::apply_overlay_region(hwnd, &[]);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -388,23 +474,39 @@ fn show_floating_crop(
     app: AppHandle,
     state: State<'_, AppState>,
     config: ProjectionConfig,
-) -> Result<(), String> {
+    focus_source: bool,
+    locked: bool,
+) -> Result<WindowRect, String> {
     let overlay_win = app
         .get_webview_window("crop_overlay")
-        .ok_or_else(|| "Jendela Crop Floating tidak ditemukan.".to_string())?;
+        .ok_or_else(|| "Jendela viewfinder tidak ditemukan.".to_string())?;
 
     let rect = win32_overlay::get_source_window_rect(config.source_hwnd, config.client_area_only)?;
     let overlay_hwnd = get_hwnd(&overlay_win)?;
+    let dock_hwnd = app
+        .get_webview_window("main")
+        .and_then(|w| get_hwnd(&w).ok())
+        .unwrap_or(0);
 
-    // Focus the selected source app (e.g. Zoom) so the floating crop appears immediately on it
-    win32_overlay::focus_source_window(config.source_hwnd);
-    win32_overlay::apply_overlay_region(overlay_hwnd, &[])?;
-    win32_overlay::position_overlay_window(overlay_hwnd, &rect, true)?;
+    if focus_source {
+        win32_overlay::focus_source_window(config.source_hwnd);
+    }
 
-    let projector_live = state.projector_live.lock().map(|l| *l).unwrap_or(false);
+    if !locked {
+        win32_overlay::apply_overlay_region(overlay_hwnd, &[])?;
+    }
+
+    let initial_show =
+        focus_source || win32_overlay::is_source_foreground(config.source_hwnd, overlay_hwnd, dock_hwnd);
+
+    win32_overlay::position_overlay_window(overlay_hwnd, &rect, initial_show)?;
+
     if let Ok(mut cfg) = state.overlay_config.lock() {
         *cfg = Some(config.clone());
     }
+
+    let my_gen = state.overlay_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    state.overlay_running.store(true, Ordering::SeqCst);
 
     let _ = overlay_win.emit(
         "overlay-sync",
@@ -412,89 +514,95 @@ fn show_floating_crop(
             source_width: rect.width,
             source_height: rect.height,
             crop: config.crop.clone(),
-            scale_mode: scale_mode_name(&config.scale_mode).to_string(),
-            projector_live,
-            blackout: config.blackout,
-            frozen: config.frozen,
-            client_area_only: config.client_area_only,
+            locked,
         },
     );
 
-    let was_running = state.overlay_running.swap(true, Ordering::SeqCst);
-    if !was_running {
-        let running = state.overlay_running.clone();
-        let app_handle = app.clone();
-        let source_hwnd = config.source_hwnd;
-        let client_area_only = config.client_area_only;
+    let running = state.overlay_running.clone();
+    let gen = state.overlay_generation.clone();
+    let app_handle = app.clone();
+    let source_hwnd = config.source_hwnd;
+    let client_area_only = config.client_area_only;
 
-        std::thread::spawn(move || {
-            let mut last_rect: Option<WindowRect> = Some(rect);
-            let mut last_visible = true;
-            let mut last_hwnd = source_hwnd;
+    std::thread::spawn(move || {
+        let mut last_rect: Option<WindowRect> = Some(rect);
+        let mut last_visible = initial_show;
+        let mut last_hwnd = source_hwnd;
 
-            while running.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(120));
-                if !running.load(Ordering::SeqCst) {
-                    break;
-                }
+        while running.load(Ordering::SeqCst) && gen.load(Ordering::SeqCst) == my_gen {
+            std::thread::sleep(Duration::from_millis(120));
+            if !running.load(Ordering::SeqCst) || gen.load(Ordering::SeqCst) != my_gen {
+                break;
+            }
 
-                let (tracked_hwnd, tracked_client_only) = app_handle
-                    .try_state::<AppState>()
-                    .and_then(|s| {
-                        s.overlay_config
-                            .lock()
-                            .ok()
-                            .and_then(|c| c.as_ref().map(|x| (x.source_hwnd, x.client_area_only)))
-                    })
-                    .unwrap_or((source_hwnd, client_area_only));
+            let (tracked_hwnd, tracked_client_only) = app_handle
+                .try_state::<AppState>()
+                .and_then(|s| {
+                    s.overlay_config
+                        .lock()
+                        .ok()
+                        .and_then(|c| c.as_ref().map(|x| (x.source_hwnd, x.client_area_only)))
+                })
+                .unwrap_or((source_hwnd, client_area_only));
 
-                let Some(ov) = app_handle.get_webview_window("crop_overlay") else {
-                    continue;
-                };
-                let Ok(ov_hwnd) = get_hwnd(&ov) else {
-                    continue;
-                };
+            let Some(ov) = app_handle.get_webview_window("crop_overlay") else {
+                continue;
+            };
+            let Ok(ov_hwnd) = get_hwnd(&ov) else {
+                continue;
+            };
+            let cur_dock_hwnd = app_handle
+                .get_webview_window("main")
+                .and_then(|w| get_hwnd(&w).ok())
+                .unwrap_or(0);
 
-                if tracked_hwnd != last_hwnd {
-                    last_hwnd = tracked_hwnd;
-                    last_rect = None;
-                }
+            if tracked_hwnd != last_hwnd {
+                last_hwnd = tracked_hwnd;
+                last_rect = None;
+            }
 
-                let is_active = win32_overlay::is_source_foreground(tracked_hwnd, ov_hwnd);
-                let rect_result = win32_overlay::get_source_window_rect(tracked_hwnd, tracked_client_only);
+            let is_active =
+                win32_overlay::is_source_foreground(tracked_hwnd, ov_hwnd, cur_dock_hwnd);
+            let rect_result =
+                win32_overlay::get_source_window_rect(tracked_hwnd, tracked_client_only);
 
-                match (is_active, rect_result) {
-                    (true, Ok(next_rect)) => {
-                        let moved = last_rect != Some(next_rect);
-                        if !last_visible || moved {
-                            let _ = win32_overlay::position_overlay_window(
-                                ov_hwnd,
-                                &next_rect,
-                                !last_visible,
-                            );
-                            if moved {
-                                let _ = ov.emit("overlay-source-resized", next_rect);
-                            }
-                            if !last_visible {
-                                let _ = ov.emit("overlay-visibility-restored", next_rect);
-                            }
-                            last_rect = Some(next_rect);
-                            last_visible = true;
+            if !running.load(Ordering::SeqCst) || gen.load(Ordering::SeqCst) != my_gen {
+                break;
+            }
+
+            match (is_active, rect_result) {
+                (true, Ok(next_rect)) => {
+                    let moved = last_rect != Some(next_rect);
+                    if !last_visible || moved {
+                        if !running.load(Ordering::SeqCst) || gen.load(Ordering::SeqCst) != my_gen {
+                            break;
                         }
+                        let _ = win32_overlay::position_overlay_window(
+                            ov_hwnd,
+                            &next_rect,
+                            !last_visible,
+                        );
+                        if moved {
+                            let _ = ov.emit("overlay-source-resized", next_rect);
+                        }
+                        if !last_visible {
+                            let _ = ov.emit("overlay-visibility-restored", next_rect);
+                        }
+                        last_rect = Some(next_rect);
+                        last_visible = true;
                     }
-                    _ => {
-                        // Hide immediately when user switches to ANY other app or minimizes source
-                        if last_visible {
-                            win32_overlay::set_overlay_visible(ov_hwnd, false);
-                            last_visible = false;
-                        }
+                }
+                _ => {
+                    if last_visible {
+                        win32_overlay::set_overlay_visible(ov_hwnd, false);
+                        last_visible = false;
                     }
                 }
             }
-        });
-    }
+        }
+    });
 
-    Ok(())
+    Ok(rect)
 }
 
 #[tauri::command]
@@ -507,7 +615,7 @@ fn hide_floating_crop(app: AppHandle, state: State<'_, AppState>) -> Result<(), 
 fn set_overlay_passthrough(app: AppHandle, rects: Vec<RegionRect>) -> Result<(), String> {
     let overlay_win = app
         .get_webview_window("crop_overlay")
-        .ok_or_else(|| "Jendela Crop Floating tidak ditemukan.".to_string())?;
+        .ok_or_else(|| "Jendela viewfinder tidak ditemukan.".to_string())?;
     let overlay_hwnd = get_hwnd(&overlay_win)?;
     win32_overlay::apply_overlay_region(overlay_hwnd, &rects)
 }
@@ -555,26 +663,13 @@ fn update_crop_from_overlay(
     Ok(())
 }
 
-#[tauri::command]
-fn overlay_quick_action(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    action: String,
-) -> Result<(), String> {
-    if action == "close_overlay" {
-        stop_overlay_internal(&app, &state);
-        return Ok(());
-    }
-    let _ = app.emit_to("main", "overlay-action", action);
-    Ok(())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState {
             dwm: Mutex::new(DwmProjectorState::default()),
             overlay_running: Arc::new(AtomicBool::new(false)),
+            overlay_generation: Arc::new(AtomicU64::new(0)),
             projector_watchdog_running: Arc::new(AtomicBool::new(false)),
             overlay_config: Mutex::new(None),
             projector_live: Mutex::new(false),
@@ -583,22 +678,26 @@ pub fn run() {
             get_monitors,
             set_display_mode,
             get_windows,
-            capture_preview,
+            resize_main_dock,
+            position_dock_top_center,
+            start_drag_dock,
+            exit_app,
             start_or_update_projector,
             update_live_crop,
             stop_projector,
             close_projector_from_output,
+            sync_overlay_view,
             show_floating_crop,
             hide_floating_crop,
             set_overlay_passthrough,
             update_crop_from_overlay,
-            overlay_quick_action,
         ])
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { .. } = event {
                     let app = window.app_handle();
                     if let Some(state) = app.try_state::<AppState>() {
+                        state.overlay_generation.fetch_add(1, Ordering::SeqCst);
                         state.overlay_running.store(false, Ordering::SeqCst);
                         state.projector_watchdog_running.store(false, Ordering::SeqCst);
                         if let Ok(mut dwm_guard) = state.dwm.lock() {

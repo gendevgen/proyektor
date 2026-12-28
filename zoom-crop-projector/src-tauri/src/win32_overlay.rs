@@ -63,11 +63,15 @@ pub fn get_source_window_rect(
 
 /// Returns true ONLY when the user's active foreground window is the selected
 /// source window itself, another popup/dialog owned by the same process (e.g.
-/// Zoom meeting toolbar/dialog), or the floating overlay window itself.
-/// When the user switches to ANY other app (Firefox, Chrome, Explorer, etc.),
-/// this returns false so the overlay hides immediately and never blocks them.
+/// Zoom meeting toolbar/dialog), the viewfinder overlay window, or our compact
+/// main floating dock. When the user switches to ANY other app (Firefox, Chrome,
+/// Explorer, etc.), this returns false so the overlay hides immediately.
 #[cfg(windows)]
-pub fn is_source_foreground(source_hwnd_val: isize, overlay_hwnd_val: isize) -> bool {
+pub fn is_source_foreground(
+    source_hwnd_val: isize,
+    overlay_hwnd_val: isize,
+    dock_hwnd_val: isize,
+) -> bool {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
@@ -77,7 +81,10 @@ pub fn is_source_foreground(source_hwnd_val: isize, overlay_hwnd_val: isize) -> 
             return false;
         }
         let fg_val = fg.0 as isize;
-        if fg_val == source_hwnd_val || fg_val == overlay_hwnd_val {
+        if fg_val == source_hwnd_val
+            || fg_val == overlay_hwnd_val
+            || (dock_hwnd_val != 0 && fg_val == dock_hwnd_val)
+        {
             return true;
         }
 
@@ -92,7 +99,11 @@ pub fn is_source_foreground(source_hwnd_val: isize, overlay_hwnd_val: isize) -> 
 }
 
 #[cfg(not(windows))]
-pub fn is_source_foreground(_source_hwnd_val: isize, _overlay_hwnd_val: isize) -> bool {
+pub fn is_source_foreground(
+    _source_hwnd_val: isize,
+    _overlay_hwnd_val: isize,
+    _dock_hwnd_val: isize,
+) -> bool {
     false
 }
 

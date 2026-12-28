@@ -3,190 +3,903 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>gendev Crop Proyektor — Panel Operator</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>gendev Crop Proyektor</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #edf0f5;
+      user-select: none;
+    }
+
+    .shell {
+      padding: 6px;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+    }
+
+    .dock {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      border-radius: 12px;
+      background: rgba(15, 19, 26, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58);
+      overflow: hidden;
+    }
+
+    .dock-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 44px;
+      padding: 0 8px;
+      white-space: nowrap;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #f1f5f9;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 8px 4px 4px;
+      border-right: 1px solid rgba(255, 255, 255, 0.14);
+      cursor: grab;
+      flex-shrink: 0;
+    }
+    .brand:active { cursor: grabbing; }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #64748b;
+      flex-shrink: 0;
+    }
+    .status-dot.live { background: #22c55e; }
+    .status-dot.frozen { background: #f59e0b; }
+    .status-dot.blackout { background: #ef4444; }
+
+    .sep {
+      width: 1px;
+      height: 16px;
+      background: rgba(255, 255, 255, 0.14);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    .tbtn {
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #edf0f5;
+      background: rgba(255, 255, 255, 0.08);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .tbtn:hover { background: rgba(255, 255, 255, 0.16); }
+    .tbtn.source { max-width: 145px; overflow: hidden; text-overflow: ellipsis; }
+    .tbtn.active-blue { background: rgba(37, 99, 235, 0.32); border-color: rgba(96, 165, 250, 0.5); color: #bfdbfe; }
+    .tbtn.active-teal { background: #0f766e; color: #fff; }
+    .tbtn.active-warn { background: #d97706; color: #fff; }
+    .tbtn.active-danger { background: #dc2626; color: #fff; }
+    .tbtn.warn-soft { background: rgba(217, 119, 6, 0.22); color: #fcd34d; }
+    .tbtn.live { background: #2563eb; color: #fff; }
+    .tbtn.live:hover { background: #1d4ed8; }
+    .tbtn.live.active { background: #16a34a; color: #fff; }
+
+    .tbtn.icon {
+      background: transparent;
+      color: #9ca3af;
+      padding: 4px 7px;
+      min-width: 26px;
+      min-height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      line-height: 1;
+    }
+    .tbtn.icon:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    .tbtn.close { min-width: 28px; color: #cbd5e1; font-size: 15px; font-weight: 700; margin-left: auto; }
+    .tbtn.close:hover { background: #dc2626; color: #fff; }
+
+    .dock.collapsed .dock-item,
+    .dock.collapsed .sep,
+    .dock.collapsed .drawer { display: none !important; }
+
+    .drawer {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(8, 11, 16, 0.85);
+      font-size: 11.5px;
+    }
+    .drawer.open { display: flex; }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    select, input[type="text"] {
+      background: #101319;
+      color: #edf0f5;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 11.5px;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus { border-color: #2563eb; }
+    .flex-1 { flex: 1; min-width: 0; }
+
+    .check-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #9ca3af;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .warn-text {
+      color: #fcd34d;
+      font-size: 11px;
+    }
+    .muted { color: #9ca3af; font-size: 11px; }
+    .nums { font-variant-numeric: tabular-nums; }
+
+    .seg-group {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .seg-btn {
+      border: none;
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #9ca3af;
+      background: transparent;
+    }
+    .seg-btn:hover { color: #edf0f5; }
+    .seg-btn.active { background: #2563eb; color: #fff; }
+    .seg-btn.scale.active { background: #0f766e; color: #fff; }
+
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      max-height: 68px;
+      overflow-y: auto;
+    }
+    .pchip {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    .pchip button {
+      border: none;
+      background: transparent;
+      color: #edf0f5;
+      font-size: 11px;
+      cursor: pointer;
+      padding: 3px 7px;
+      white-space: nowrap;
+    }
+    .pchip button.load:hover { color: #60a5fa; }
+    .pchip button.del { color: #9ca3af; padding: 3px 6px; }
+    .pchip button.del:hover { color: #f87171; background: rgba(255, 255, 255, 0.08); }
+
+    .toast {
+      font-size: 11px;
+      color: #93c5fd;
+      margin-left: auto;
+      white-space: nowrap;
+    }
+    .toast.error { color: #fca5a5; }
+  </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo-dot"></div>
-      <div>
-        <h1>gendev Crop Proyektor</h1>
-        <p class="subtitle">Crop Floating Sumber &bull; Khusus Proyektor Extend</p>
+  <div class="shell">
+    <div class="dock" id="dock">
+      <div class="dock-row">
+        <span class="brand" id="dragHandle" title="Geser posisi dock floating">
+          <span class="status-dot" id="statusDot"></span>
+          <span>gendev Crop</span>
+        </span>
+
+        <button class="tbtn dock-item source" id="btnSource" title="Pilih aplikasi sumber (mis. Zoom)">Sumber</button>
+        <button class="tbtn dock-item" id="btnMonitor" title="Pilih layar proyektor &amp; Win+P Extend">Layar</button>
+        <div class="sep"></div>
+        <button class="tbtn dock-item" id="btnFrame" title="Tampilkan / Kunci bingkai crop (Atur / Tembus)">Atur</button>
+        <button class="tbtn dock-item" id="btnTrim" title="Potong bar atas &amp; bawah Zoom">Trim</button>
+        <button class="tbtn dock-item" id="btnRatio" title="Rasio aspek &amp; mode skala">Rasio</button>
+        <button class="tbtn dock-item" id="btnPresets" title="Simpan atau muat preset crop">Preset</button>
+        <div class="sep"></div>
+        <button class="tbtn dock-item" id="btnFreeze" title="Bekukan frame">Beku</button>
+        <button class="tbtn dock-item" id="btnBlack" title="Layar hitam">Hitam</button>
+        <button class="tbtn dock-item live" id="btnLive" title="Tampilkan / Hentikan Proyektor">Tayang</button>
+        <button class="tbtn icon" id="btnCollapse" title="Ciutkan / Perluas">▴</button>
+        <button class="tbtn icon close" id="btnClose" title="Tutup gendev Crop Proyektor">×</button>
       </div>
-    </div>
 
-    <div class="topbar-actions">
-      <span id="liveBadge" class="status-badge offline">STANDBY</span>
-      <button id="btnFloatingCrop" class="btn btn-dark" title="Crop floating langsung di atas jendela sumber (Ctrl + G)">
-        Crop Floating
-      </button>
-      <button id="btnBlackout" class="btn btn-dark" title="Pintasan: Ctrl + B">
-        <span class="dot-sm"></span> Layar Hitam
-      </button>
-      <button id="btnFreeze" class="btn btn-dark" title="Pintasan: Ctrl + F">
-        Bekukan
-      </button>
-      <button id="btnToggleProjector" class="btn btn-primary" title="Pintasan: Ctrl + P">
-        Tampilkan di Proyektor
-      </button>
-    </div>
-  </header>
-
-  <main class="layout">
-    <!-- Kolom Kiri: Pengaturan Layar, Sumber & Preset -->
-    <aside class="sidebar">
-      <!-- Bagian 1: Layar & Win+P Extend -->
-      <section class="panel">
-        <div class="panel-header">
-          <h2>1. Layar &amp; Win + P</h2>
-          <button id="btnRefreshMonitors" class="btn-icon" title="Segarkan daftar monitor">&#x21bb;</button>
+      <!-- Drawer: Sumber -->
+      <div class="drawer" id="drawerSource">
+        <div class="row">
+          <select id="windowSelect" class="flex-1"></select>
+          <button class="tbtn" id="btnRefreshWindows" title="Pindai ulang jendela">↻</button>
+          <button class="tbtn live" id="btnFocusFrame">Tampilkan Frame</button>
         </div>
-
-        <button id="btnExtend" class="btn btn-accent full">
-          Aktifkan Extend (Win + P)
-        </button>
-
-        <div id="monitorWarning" class="notice hidden">
-          Hanya 1 layar terdeteksi. Hubungkan HDMI proyektor lalu klik <b>Aktifkan Extend</b>.
-        </div>
-
-        <label class="field-label" for="monitorSelect">Target Proyektor</label>
-        <select id="monitorSelect" class="input"></select>
-      </section>
-
-      <!-- Bagian 2: Jendela Sumber (Zoom) -->
-      <section class="panel">
-        <div class="panel-header">
-          <h2>2. Jendela Sumber</h2>
-          <button id="btnRefreshWindows" class="btn-icon" title="Pindai ulang jendela terbuka">&#x21bb;</button>
-        </div>
-
-        <select id="windowSelect" class="input"></select>
-
-        <button id="btnFloatingCropSide" class="btn btn-dark full" title="Munculkan bingkai crop melayang langsung di atas Zoom (Ctrl + G)">
-          Crop Floating di Sumber
-        </button>
-
-        <label class="checkbox-row">
-          <input type="checkbox" id="chkClientArea" />
-          <span>Hanya area dalam jendela (abaikan bingkai OS)</span>
-        </label>
-
-        <div class="btn-row">
-          <button id="btnRefreshPreview" class="btn btn-dark flex-1" title="Ctrl + R">
-            Segarkan Preview
-          </button>
-          <label class="checkbox-pill">
-            <input type="checkbox" id="chkAutoRefresh" />
-            <span>Auto 2d</span>
+        <div class="row">
+          <label class="check-row">
+            <input type="checkbox" id="chkClientArea" />
+            <span>Hanya area dalam jendela (abaikan bingkai OS)</span>
           </label>
-        </div>
-      </section>
-
-      <!-- Bagian 3: Opsi Output Proyektor -->
-      <section class="panel">
-        <div class="panel-header">
-          <h2>3. Output Proyektor</h2>
-        </div>
-
-        <label class="field-label">Mode Skala</label>
-        <div class="segmented" id="scaleModeGroup">
-          <button data-mode="fit" class="seg active">Fit</button>
-          <button data-mode="fill" class="seg">Fill</button>
-          <button data-mode="stretch" class="seg">Stretch</button>
-        </div>
-
-        <div class="slider-row">
-          <label for="opacityRange">Opasitas</label>
-          <span id="opacityValue">100%</span>
-        </div>
-        <input id="opacityRange" type="range" min="10" max="100" value="100" />
-
-        <label class="checkbox-row">
-          <input type="checkbox" id="chkClickThrough" checked />
-          <span>Tembus klik (cursor tidak mengganggu proyektor)</span>
-        </label>
-      </section>
-
-      <!-- Bagian 4: Preset Tersimpan -->
-      <section class="panel">
-        <div class="panel-header">
-          <h2>4. Preset Crop</h2>
-        </div>
-        <div class="preset-save-row">
-          <input id="presetName" class="input flex-1" placeholder="Nama preset (mis. Logo Gereja)" />
-          <button id="btnSavePreset" class="btn btn-dark">Simpan</button>
-        </div>
-        <div id="presetList" class="preset-list"></div>
-      </section>
-    </aside>
-
-    <!-- Kolom Kanan: Kanvas Interaktif Crop -->
-    <section class="stage-column">
-      <div class="stage-toolbar">
-        <div class="stage-info">
-          <span id="sourceDimText">Belum ada preview</span>
-          <span class="sep">&bull;</span>
-          <span id="cropDimText">Crop: 0 &times; 0 px</span>
-        </div>
-        <div class="stage-quick-actions">
-          <button id="btnZoomPreset" class="btn btn-sm btn-dark">Potong Bar Zoom</button>
-          <button id="btnResetCrop" class="btn btn-sm btn-dark">Reset Full</button>
+          <span class="toast" id="statusMsgSource"></span>
         </div>
       </div>
 
-      <div class="stage-wrap" id="stageWrap">
-        <div id="stageEmpty" class="stage-empty">
-          <p class="empty-title">Pilih jendela Zoom di sebelah kiri</p>
-          <p class="empty-sub">Lalu tarik kotak merah untuk memilih tepat area yang akan tampil di proyektor.</p>
+      <!-- Drawer: Layar -->
+      <div class="drawer" id="drawerMonitor">
+        <div class="warn-text" id="monitorWarning" style="display:none;">
+          Hanya 1 layar terdeteksi. Hubungkan proyektor lalu klik <b>Extend (Win+P)</b>.
         </div>
+        <div class="row">
+          <select id="monitorSelect" class="flex-1"></select>
+          <button class="tbtn" id="btnRefreshMonitors" title="Segarkan daftar layar">↻</button>
+          <button class="tbtn active-teal" id="btnExtend">Extend (Win+P)</button>
+        </div>
+        <div class="row">
+          <label class="check-row">
+            <span>Opasitas</span>
+            <input type="range" id="opacityRange" min="10" max="100" value="100" style="width:96px;" />
+            <span id="opacityValue" class="nums">100%</span>
+          </label>
+          <label class="check-row" style="margin-left:10px;">
+            <input type="checkbox" id="chkClickThrough" checked />
+            <span>Tembus klik proyektor</span>
+          </label>
+          <span class="toast" id="statusMsgMonitor"></span>
+        </div>
+      </div>
 
-        <div id="previewContainer" class="preview-container hidden">
-          <img id="previewImg" alt="Preview jendela sumber" draggable="false" />
-          <div class="dim-overlay" id="dimTop"></div>
-          <div class="dim-overlay" id="dimBottom"></div>
-          <div class="dim-overlay" id="dimLeft"></div>
-          <div class="dim-overlay" id="dimRight"></div>
-
-          <div id="cropBox" class="crop-box">
-            <div class="crop-label" id="cropBoxLabel">Area Proyektor</div>
-            <div class="handle nw" data-dir="nw"></div>
-            <div class="handle n" data-dir="n"></div>
-            <div class="handle ne" data-dir="ne"></div>
-            <div class="handle e" data-dir="e"></div>
-            <div class="handle se" data-dir="se"></div>
-            <div class="handle s" data-dir="s"></div>
-            <div class="handle sw" data-dir="sw"></div>
-            <div class="handle w" data-dir="w"></div>
+      <!-- Drawer: Rasio & Skala -->
+      <div class="drawer" id="drawerRatio">
+        <div class="row">
+          <span class="muted">Rasio</span>
+          <div class="seg-group" id="aspectGroup">
+            <button class="seg-btn active" data-aspect="free">Bebas</button>
+            <button class="seg-btn" data-aspect="16:9">16:9</button>
+            <button class="seg-btn" data-aspect="4:3">4:3</button>
+            <button class="seg-btn" data-aspect="1:1">1:1</button>
           </div>
+          <div class="sep"></div>
+          <span class="muted">Skala</span>
+          <div class="seg-group" id="scaleGroup">
+            <button class="seg-btn scale active" data-scale="fit">Fit</button>
+            <button class="seg-btn scale" data-scale="fill">Fill</button>
+            <button class="seg-btn scale" data-scale="stretch">Stretch</button>
+          </div>
+          <span class="muted nums" id="dimReadout" style="margin-left:auto;">0 × 0 px</span>
         </div>
       </div>
 
-      <footer class="coords-bar">
-        <div class="coord-field">
-          <label for="inX">X</label>
-          <input id="inX" type="number" min="0" value="0" />
+      <!-- Drawer: Preset -->
+      <div class="drawer" id="drawerPresets">
+        <div class="row">
+          <input type="text" id="presetInput" class="flex-1" placeholder="Nama preset (mis. Logo Gereja)" />
+          <button class="tbtn live" id="btnSavePreset">Simpan</button>
+          <span class="toast" id="statusMsgPreset"></span>
         </div>
-        <div class="coord-field">
-          <label for="inY">Y</label>
-          <input id="inY" type="number" min="0" value="0" />
-        </div>
-        <div class="coord-field">
-          <label for="inW">Lebar</label>
-          <input id="inW" type="number" min="16" value="1280" />
-        </div>
-        <div class="coord-field">
-          <label for="inH">Tinggi</label>
-          <input id="inH" type="number" min="16" value="720" />
-        </div>
-        <span class="shortcut-hint">Ctrl+P Proyektor &bull; Ctrl+G Floating &bull; Ctrl+B Hitam &bull; Ctrl+F Beku &bull; Ctrl+R Refresh</span>
-      </footer>
+        <div class="preset-chips" id="presetChips"></div>
+      </div>
+    </div>
+  </div>
 
-      <div id="toast" class="toast hidden"></div>
-    </section>
-  </main>
+  <script>
+    const invoke = window.__TAURI__.core.invoke;
+    const listen = window.__TAURI__.event.listen;
 
-  <script src="app.js"></script>
+    const PRESETS_KEY = "gendev_crop_presets_v1";
+    const LEGACY_PRESETS_KEY = "zoomcrop_presets_v1";
+
+    const state = {
+      monitors: [],
+      windows: [],
+      selectedMonitorId: "",
+      selectedHwnd: null,
+      sourceWidth: 1280,
+      sourceHeight: 720,
+      crop: { x: 0, y: 0, width: 1280, height: 720 },
+      scaleMode: "fit",
+      aspect: "free",
+      opacity: 255,
+      blackout: false,
+      frozen: false,
+      clickThrough: true,
+      clientAreaOnly: false,
+      projectorLive: false,
+      frameActive: false,
+      frameLocked: false,
+      collapsed: false,
+      drawer: "none",
+      monitorWarning: false,
+    };
+
+    const el = {
+      dock: document.getElementById("dock"),
+      dragHandle: document.getElementById("dragHandle"),
+      statusDot: document.getElementById("statusDot"),
+      btnSource: document.getElementById("btnSource"),
+      btnMonitor: document.getElementById("btnMonitor"),
+      btnFrame: document.getElementById("btnFrame"),
+      btnTrim: document.getElementById("btnTrim"),
+      btnRatio: document.getElementById("btnRatio"),
+      btnPresets: document.getElementById("btnPresets"),
+      btnFreeze: document.getElementById("btnFreeze"),
+      btnBlack: document.getElementById("btnBlack"),
+      btnLive: document.getElementById("btnLive"),
+      btnCollapse: document.getElementById("btnCollapse"),
+      btnClose: document.getElementById("btnClose"),
+      drawerSource: document.getElementById("drawerSource"),
+      drawerMonitor: document.getElementById("drawerMonitor"),
+      drawerRatio: document.getElementById("drawerRatio"),
+      drawerPresets: document.getElementById("drawerPresets"),
+      windowSelect: document.getElementById("windowSelect"),
+      btnRefreshWindows: document.getElementById("btnRefreshWindows"),
+      btnFocusFrame: document.getElementById("btnFocusFrame"),
+      chkClientArea: document.getElementById("chkClientArea"),
+      monitorWarning: document.getElementById("monitorWarning"),
+      monitorSelect: document.getElementById("monitorSelect"),
+      btnRefreshMonitors: document.getElementById("btnRefreshMonitors"),
+      btnExtend: document.getElementById("btnExtend"),
+      opacityRange: document.getElementById("opacityRange"),
+      opacityValue: document.getElementById("opacityValue"),
+      chkClickThrough: document.getElementById("chkClickThrough"),
+      aspectGroup: document.getElementById("aspectGroup"),
+      scaleGroup: document.getElementById("scaleGroup"),
+      dimReadout: document.getElementById("dimReadout"),
+      presetInput: document.getElementById("presetInput"),
+      btnSavePreset: document.getElementById("btnSavePreset"),
+      presetChips: document.getElementById("presetChips"),
+      statusMsgSource: document.getElementById("statusMsgSource"),
+      statusMsgMonitor: document.getElementById("statusMsgMonitor"),
+      statusMsgPreset: document.getElementById("statusMsgPreset"),
+    };
+
+    function showStatus(target, text, isError = false) {
+      if (!target) return;
+      target.textContent = text;
+      target.classList.toggle("error", isError);
+      setTimeout(() => { if (target.textContent === text) target.textContent = ""; }, 2600);
+    }
+
+    function dockSizeForState() {
+      if (state.collapsed) return [218, 58];
+      if (state.drawer === "source") return [830, 146];
+      if (state.drawer === "monitor") return [830, state.monitorWarning ? 166 : 142];
+      if (state.drawer === "ratio") return [830, 114];
+      if (state.drawer === "presets") return [830, 174];
+      return [830, 58];
+    }
+
+    function syncWindowSize() {
+      const [w, h] = dockSizeForState();
+      invoke("resize_main_dock", { width: w, height: h }).catch(() => {});
+    }
+
+    function buildConfig() {
+      return {
+        source_hwnd: state.selectedHwnd,
+        monitor_id: state.selectedMonitorId,
+        crop: {
+          x: Math.round(state.crop.x),
+          y: Math.round(state.crop.y),
+          width: Math.max(16, Math.round(state.crop.width)),
+          height: Math.max(16, Math.round(state.crop.height)),
+        },
+        scale_mode: state.scaleMode,
+        opacity: state.opacity,
+        blackout: state.blackout,
+        frozen: state.frozen,
+        click_through: state.clickThrough,
+        client_area_only: state.clientAreaOnly,
+      };
+    }
+
+    function clampCrop() {
+      const minSize = 24;
+      state.crop.width = Math.max(minSize, Math.min(state.crop.width, state.sourceWidth));
+      state.crop.height = Math.max(minSize, Math.min(state.crop.height, state.sourceHeight));
+      state.crop.x = Math.max(0, Math.min(state.crop.x, state.sourceWidth - state.crop.width));
+      state.crop.y = Math.max(0, Math.min(state.crop.y, state.sourceHeight - state.crop.height));
+    }
+
+    function targetRatioVal(aspect) {
+      if (aspect === "16:9") return 16 / 9;
+      if (aspect === "4:3") return 4 / 3;
+      if (aspect === "1:1") return 1;
+      return null;
+    }
+
+    function applyAspect(aspect) {
+      const tr = targetRatioVal(aspect);
+      if (!tr) return;
+      const cx = state.crop.x + state.crop.width / 2;
+      const cy = state.crop.y + state.crop.height / 2;
+      let nw = state.crop.width;
+      let nh = nw / tr;
+      if (nh > state.sourceHeight) { nh = state.sourceHeight; nw = nh * tr; }
+      if (nw > state.sourceWidth) { nw = state.sourceWidth; nh = nw / tr; }
+      state.crop = { x: cx - nw / 2, y: cy - nh / 2, width: nw, height: nh };
+      clampCrop();
+    }
+
+    function updateUI() {
+      el.dock.classList.toggle("collapsed", state.collapsed);
+      el.btnCollapse.textContent = state.collapsed ? "▾" : "▴";
+
+      el.drawerSource.classList.toggle("open", !state.collapsed && state.drawer === "source");
+      el.drawerMonitor.classList.toggle("open", !state.collapsed && state.drawer === "monitor");
+      el.drawerRatio.classList.toggle("open", !state.collapsed && state.drawer === "ratio");
+      el.drawerPresets.classList.toggle("open", !state.collapsed && state.drawer === "presets");
+
+      const activeWin = state.windows.find((w) => w.hwnd === state.selectedHwnd);
+      el.btnSource.textContent = activeWin ? (activeWin.is_zoom ? "★ Zoom" : activeWin.title.slice(0, 14)) : "Sumber";
+      el.btnSource.classList.toggle("active-blue", state.drawer === "source");
+
+      el.btnMonitor.classList.toggle("active-blue", state.drawer === "monitor");
+      el.btnMonitor.classList.toggle("warn-soft", state.drawer !== "monitor" && state.monitorWarning);
+      el.monitorWarning.style.display = state.monitorWarning ? "block" : "none";
+
+      el.btnFrame.textContent = state.frameActive ? (state.frameLocked ? "Tembus" : "Atur") : "Frame";
+      el.btnFrame.classList.toggle("active-teal", state.frameActive && state.frameLocked);
+      el.btnFrame.classList.toggle("active-blue", state.frameActive && !state.frameLocked);
+
+      el.btnRatio.textContent = state.aspect === "free" ? "Rasio" : state.aspect;
+      el.btnRatio.classList.toggle("active-blue", state.drawer === "ratio");
+      el.btnPresets.classList.toggle("active-teal", state.drawer === "presets");
+
+      el.btnFreeze.classList.toggle("active-warn", state.frozen);
+      el.btnBlack.classList.toggle("active-danger", state.blackout);
+      el.btnLive.textContent = state.projectorLive ? "Live" : "Tayang";
+      el.btnLive.classList.toggle("active", state.projectorLive);
+
+      el.statusDot.className = "status-dot";
+      if (state.projectorLive) {
+        if (state.blackout) el.statusDot.classList.add("blackout");
+        else if (state.frozen) el.statusDot.classList.add("frozen");
+        else el.statusDot.classList.add("live");
+      }
+
+      el.aspectGroup.querySelectorAll(".seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.aspect === state.aspect);
+      });
+      el.scaleGroup.querySelectorAll(".seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.scale === state.scaleMode);
+      });
+      el.dimReadout.textContent = `${Math.round(state.crop.width)} × ${Math.round(state.crop.height)} px`;
+      syncWindowSize();
+    }
+
+    function toggleDrawer(name) {
+      state.collapsed = false;
+      state.drawer = state.drawer === name ? "none" : name;
+      if (state.drawer === "presets") renderPresets();
+      updateUI();
+    }
+
+    async function pushLiveUpdate() {
+      if (!state.selectedHwnd) return;
+      try {
+        await invoke("update_live_crop", { config: buildConfig() });
+      } catch {}
+    }
+
+    async function pushOverlayState() {
+      if (!state.frameActive) return;
+      try {
+        await invoke("sync_overlay_view", {
+          crop: {
+            x: Math.round(state.crop.x),
+            y: Math.round(state.crop.y),
+            width: Math.max(16, Math.round(state.crop.width)),
+            height: Math.max(16, Math.round(state.crop.height)),
+          },
+          locked: state.frameLocked,
+        });
+      } catch {}
+    }
+
+    async function attachFrame(focusSource = false) {
+      if (!state.selectedHwnd) return;
+      try {
+        const rect = await invoke("show_floating_crop", {
+          config: buildConfig(),
+          focusSource,
+          locked: state.frameLocked,
+        });
+        if (rect && rect.width > 0 && rect.height > 0) {
+          const changed = state.sourceWidth !== rect.width || state.sourceHeight !== rect.height;
+          state.sourceWidth = rect.width;
+          state.sourceHeight = rect.height;
+          if (changed && (state.crop.width <= 24 || state.crop.width > rect.width || state.crop.height > rect.height)) {
+            state.crop = { x: 0, y: 0, width: rect.width, height: rect.height };
+          } else {
+            clampCrop();
+          }
+        }
+        state.frameActive = true;
+        updateUI();
+      } catch (err) {
+        showStatus(el.statusMsgSource, String(err), true);
+      }
+    }
+
+    async function refreshMonitors(autoSelectSecondary = false) {
+      try {
+        const monitors = await invoke("get_monitors");
+        state.monitors = monitors;
+        el.monitorSelect.innerHTML = "";
+        monitors.forEach((m) => {
+          const opt = document.createElement("option");
+          opt.value = m.id;
+          opt.textContent = `${m.name} — ${m.width}×${m.height}`;
+          el.monitorSelect.appendChild(opt);
+        });
+        const stillExists = monitors.some((m) => m.id === state.selectedMonitorId);
+        if (autoSelectSecondary || !stillExists) {
+          const external = monitors.find((m) => !m.is_primary);
+          state.selectedMonitorId = external ? external.id : (monitors[0]?.id || "");
+        }
+        el.monitorSelect.value = state.selectedMonitorId;
+        state.monitorWarning = !monitors.some((m) => !m.is_primary);
+        updateUI();
+      } catch {}
+    }
+
+    async function refreshWindows(autoAttach = false) {
+      try {
+        const wins = await invoke("get_windows");
+        state.windows = wins;
+        el.windowSelect.innerHTML = "";
+        if (wins.length === 0) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = "(Tidak ada jendela terdeteksi)";
+          el.windowSelect.appendChild(opt);
+          state.selectedHwnd = null;
+          updateUI();
+          return;
+        }
+        wins.forEach((w) => {
+          const opt = document.createElement("option");
+          opt.value = String(w.hwnd);
+          opt.textContent = `${w.is_zoom ? "★ " : ""}${w.title} (${w.width}×${w.height})${w.is_minimized ? " [Minimized]" : ""}`;
+          el.windowSelect.appendChild(opt);
+        });
+        const exists = wins.some((w) => w.hwnd === state.selectedHwnd);
+        if (!exists) {
+          const zoomWin = wins.find((w) => w.is_zoom && !w.is_minimized);
+          const pick = zoomWin || wins.find((w) => !w.is_minimized) || wins[0];
+          state.selectedHwnd = pick.hwnd;
+          state.sourceWidth = Math.max(16, pick.width);
+          state.sourceHeight = Math.max(16, pick.height);
+          state.crop = { x: 0, y: 0, width: state.sourceWidth, height: state.sourceHeight };
+        }
+        el.windowSelect.value = String(state.selectedHwnd);
+        updateUI();
+        if (autoAttach && state.selectedHwnd) {
+          await attachFrame(false);
+        }
+      } catch {}
+    }
+
+    // Presets
+    function loadPresets() {
+      try {
+        return JSON.parse(localStorage.getItem(PRESETS_KEY) || localStorage.getItem(LEGACY_PRESETS_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+    function savePresets(list) {
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(list));
+    }
+    function renderPresets() {
+      const list = loadPresets();
+      el.presetChips.innerHTML = "";
+      if (list.length === 0) {
+        const em = document.createElement("span");
+        em.className = "muted";
+        em.textContent = "Belum ada preset tersimpan.";
+        el.presetChips.appendChild(em);
+        return;
+      }
+      list.forEach((p, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "pchip";
+        const loadBtn = document.createElement("button");
+        loadBtn.className = "load";
+        loadBtn.textContent = `${p.name} (${Math.round(p.crop.width)}×${Math.round(p.crop.height)})`;
+        loadBtn.addEventListener("click", () => {
+          state.crop = { ...p.crop };
+          if (p.scaleMode) state.scaleMode = p.scaleMode;
+          clampCrop();
+          updateUI();
+          pushOverlayState();
+          pushLiveUpdate();
+          showStatus(el.statusMsgPreset, `Preset "${p.name}" diterapkan.`);
+        });
+        const delBtn = document.createElement("button");
+        delBtn.className = "del";
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", () => {
+          savePresets(loadPresets().filter((_, i) => i !== idx));
+          renderPresets();
+        });
+        chip.appendChild(loadBtn);
+        chip.appendChild(delBtn);
+        el.presetChips.appendChild(chip);
+      });
+    }
+
+    function savePresetFromInput() {
+      const name = el.presetInput.value.trim();
+      if (!name) { showStatus(el.statusMsgPreset, "Isi nama preset.", true); return; }
+      const list = loadPresets();
+      list.push({
+        name,
+        scaleMode: state.scaleMode,
+        crop: {
+          x: Math.round(state.crop.x),
+          y: Math.round(state.crop.y),
+          width: Math.round(state.crop.width),
+          height: Math.round(state.crop.height),
+        },
+      });
+      savePresets(list);
+      el.presetInput.value = "";
+      renderPresets();
+      showStatus(el.statusMsgPreset, `"${name}" disimpan.`);
+    }
+
+    // Native window drag from brand handle
+    el.dragHandle.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      invoke("start_drag_dock").catch(() => {});
+    });
+
+    // Buttons
+    el.btnSource.addEventListener("click", () => toggleDrawer("source"));
+    el.btnMonitor.addEventListener("click", () => toggleDrawer("monitor"));
+    el.btnRatio.addEventListener("click", () => toggleDrawer("ratio"));
+    el.btnPresets.addEventListener("click", () => toggleDrawer("presets"));
+
+    el.btnFrame.addEventListener("click", async () => {
+      if (!state.selectedHwnd) {
+        state.drawer = "source";
+        updateUI();
+        return;
+      }
+      if (!state.frameActive) {
+        state.frameLocked = false;
+        await attachFrame(true);
+      } else {
+        state.frameLocked = !state.frameLocked;
+        updateUI();
+        await pushOverlayState();
+      }
+    });
+
+    el.btnTrim.addEventListener("click", () => {
+      const trimTop = state.clientAreaOnly ? 44 : 52;
+      const trimBottom = state.clientAreaOnly ? 74 : 84;
+      const trimSide = state.clientAreaOnly ? 6 : 12;
+      state.crop = {
+        x: trimSide,
+        y: trimTop,
+        width: Math.max(64, state.sourceWidth - trimSide * 2),
+        height: Math.max(64, state.sourceHeight - trimTop - trimBottom),
+      };
+      clampCrop();
+      updateUI();
+      pushOverlayState();
+      pushLiveUpdate();
+    });
+
+    el.btnFreeze.addEventListener("click", async () => {
+      state.frozen = !state.frozen;
+      if (state.frozen) state.blackout = false;
+      updateUI();
+      if (state.projectorLive) {
+        await invoke("start_or_update_projector", { config: buildConfig() }).catch(() => {});
+      }
+    });
+
+    el.btnBlack.addEventListener("click", async () => {
+      state.blackout = !state.blackout;
+      updateUI();
+      if (state.projectorLive) {
+        await invoke("start_or_update_projector", { config: buildConfig() }).catch(() => {});
+      }
+    });
+
+    el.btnLive.addEventListener("click", async () => {
+      if (state.projectorLive) {
+        await invoke("stop_projector").catch(() => {});
+        state.projectorLive = false;
+        state.blackout = false;
+        state.frozen = false;
+        updateUI();
+        return;
+      }
+      if (!state.selectedHwnd) {
+        state.drawer = "source";
+        updateUI();
+        return;
+      }
+      if (!state.selectedMonitorId) {
+        state.drawer = "monitor";
+        updateUI();
+        return;
+      }
+      try {
+        await invoke("start_or_update_projector", { config: buildConfig() });
+        state.projectorLive = true;
+        updateUI();
+      } catch (err) {
+        state.drawer = "monitor";
+        updateUI();
+        showStatus(el.statusMsgMonitor, String(err), true);
+      }
+    });
+
+    el.btnCollapse.addEventListener("click", () => {
+      state.collapsed = !state.collapsed;
+      if (state.collapsed) state.drawer = "none";
+      updateUI();
+    });
+
+    el.btnClose.addEventListener("click", () => {
+      invoke("exit_app").catch(() => {});
+    });
+
+    // Source drawer handlers
+    el.btnRefreshWindows.addEventListener("click", () => refreshWindows(false));
+    el.windowSelect.addEventListener("change", async (e) => {
+      const hwnd = Number(e.target.value) || null;
+      state.selectedHwnd = hwnd;
+      const win = state.windows.find((w) => w.hwnd === hwnd);
+      if (win) {
+        state.sourceWidth = Math.max(16, win.width);
+        state.sourceHeight = Math.max(16, win.height);
+        state.crop = { x: 0, y: 0, width: state.sourceWidth, height: state.sourceHeight };
+      }
+      updateUI();
+      if (state.projectorLive) {
+        await invoke("start_or_update_projector", { config: buildConfig() }).catch(() => {});
+      }
+      if (hwnd) await attachFrame(false);
+    });
+    el.btnFocusFrame.addEventListener("click", () => {
+      state.frameLocked = false;
+      attachFrame(true);
+    });
+    el.chkClientArea.addEventListener("change", async (e) => {
+      state.clientAreaOnly = e.target.checked;
+      if (state.frameActive) await attachFrame(false);
+      await pushLiveUpdate();
+    });
+
+    // Monitor drawer handlers
+    el.btnRefreshMonitors.addEventListener("click", () => refreshMonitors(false));
+    el.monitorSelect.addEventListener("change", async (e) => {
+      state.selectedMonitorId = e.target.value;
+      if (state.projectorLive) {
+        await invoke("start_or_update_projector", { config: buildConfig() }).catch(() => {});
+      }
+    });
+    el.btnExtend.addEventListener("click", async () => {
+      try {
+        await invoke("set_display_mode", { mode: "extend" });
+        showStatus(el.statusMsgMonitor, "Mengaktifkan Win+P Extend...");
+        setTimeout(() => refreshMonitors(true), 1500);
+        setTimeout(() => refreshMonitors(true), 3200);
+      } catch (err) {
+        showStatus(el.statusMsgMonitor, String(err), true);
+      }
+    });
+    el.opacityRange.addEventListener("input", (e) => {
+      const pct = Number(e.target.value);
+      el.opacityValue.textContent = `${pct}%`;
+      state.opacity = Math.round((pct / 100) * 255);
+      pushLiveUpdate();
+    });
+    el.chkClickThrough.addEventListener("change", (e) => {
+      state.clickThrough = e.target.checked;
+      pushLiveUpdate();
+    });
+
+    // Ratio & Scale
+    el.aspectGroup.addEventListener("click", (e) => {
+      const a = e.target.dataset?.aspect;
+      if (!a) return;
+      state.aspect = a;
+      if (a !== "free") applyAspect(a);
+      updateUI();
+      pushOverlayState();
+      pushLiveUpdate();
+    });
+    el.scaleGroup.addEventListener("click", (e) => {
+      const s = e.target.dataset?.scale;
+      if (!s) return;
+      state.scaleMode = s;
+      updateUI();
+      pushLiveUpdate();
+    });
+
+    // Preset
+    el.btnSavePreset.addEventListener("click", savePresetFromInput);
+    el.presetInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") savePresetFromInput();
+    });
+
+    // Events from viewfinder & projector
+    listen("crop-changed-from-overlay", (event) => {
+      const c = event.payload;
+      if (!c) return;
+      state.crop = { x: c.x, y: c.y, width: c.width, height: c.height };
+      el.dimReadout.textContent = `${Math.round(c.width)} × ${Math.round(c.height)} px`;
+    });
+    listen("overlay-closed", () => {
+      state.frameActive = false;
+      state.frameLocked = false;
+      updateUI();
+    });
+    listen("projector-closed-from-output", () => {
+      state.projectorLive = false;
+      state.blackout = false;
+      state.frozen = false;
+      updateUI();
+    });
+    listen("projector-disconnected", (event) => {
+      state.monitorWarning = Boolean(event.payload);
+      updateUI();
+    });
+
+    // Initial boot: straight to floating dock!
+    (async function init() {
+      renderPresets();
+      updateUI();
+      await invoke("position_dock_top_center", { width: 830 }).catch(() => {});
+      await refreshMonitors(true);
+      await refreshWindows(true);
+    })();
+  </script>
 </body>
 </html>

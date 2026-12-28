@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <title>gendev Crop Floating</title>
+  <title>gendev Crop Viewfinder</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -14,7 +14,6 @@
       user-select: none;
     }
 
-    /* Subtle translucent dim mask while adjusting */
     .dim {
       position: fixed;
       background: rgba(0, 0, 0, 0.28);
@@ -22,7 +21,6 @@
     }
     body.locked .dim { display: none; }
 
-    /* Modern Viewfinder Crop Box */
     .crop-box {
       position: fixed;
       border: 1.5px solid #ff3b30;
@@ -40,7 +38,6 @@
       box-shadow: none;
     }
 
-    /* Broadcast L-bracket corners */
     .corner {
       position: absolute;
       width: 16px;
@@ -56,7 +53,6 @@
     .corner.bl { left: -2px; bottom: -2px; border-bottom-width: 3.5px; border-left-width: 3.5px; }
     .corner.br { right: -2px; bottom: -2px; border-bottom-width: 3.5px; border-right-width: 3.5px; }
 
-    /* Rule-of-thirds & crosshair guides (visible only while dragging) */
     .guide {
       display: none;
       position: absolute;
@@ -81,7 +77,6 @@
       border-radius: 5px;
       white-space: nowrap;
       pointer-events: none;
-      letter-spacing: 0.02em;
       font-variant-numeric: tabular-nums;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
     }
@@ -94,9 +89,7 @@
       background: #fff;
       border: 2px solid #ff3b30;
       border-radius: 3px;
-      transition: transform 0.1s;
     }
-    .handle:hover { transform: scale(1.2); }
     body.locked .handle { display: none; }
     .handle.nw { left: -6px; top: -6px; cursor: nwse-resize; }
     .handle.ne { right: -6px; top: -6px; cursor: nesw-resize; }
@@ -106,180 +99,6 @@
     .handle.s  { left: 50%; bottom: -6px; margin-left: -6px; cursor: ns-resize; }
     .handle.w  { left: -6px; top: 50%; margin-top: -6px; cursor: ew-resize; }
     .handle.e  { right: -6px; top: 50%; margin-top: -6px; cursor: ew-resize; }
-
-    /* Modern Glassmorphism Floating Dock */
-    .dock {
-      position: fixed;
-      top: 12px;
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      flex-direction: column;
-      border-radius: 12px;
-      background: rgba(15, 19, 26, 0.90);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
-      z-index: 60;
-      overflow: hidden;
-    }
-    .dock-row {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 6px 8px;
-      white-space: nowrap;
-    }
-    .dock-adv {
-      display: none;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(0, 0, 0, 0.25);
-      font-size: 10.5px;
-      color: #9ca3af;
-      white-space: nowrap;
-    }
-    .dock.show-adv .dock-adv { display: flex; }
-    .dock-presets {
-      display: none;
-      flex-direction: column;
-      gap: 6px;
-      padding: 7px 10px;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(0, 0, 0, 0.30);
-    }
-    .dock.show-presets .dock-presets { display: flex; }
-    .dock.collapsed .dock-item,
-    .dock.collapsed .dock-adv,
-    .dock.collapsed .dock-presets,
-    .dock.collapsed .sep { display: none !important; }
-    .preset-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .preset-input {
-      flex: 1;
-      min-width: 150px;
-      background: rgba(16, 19, 25, 0.96);
-      color: #edf0f5;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 11px;
-      outline: none;
-    }
-    .preset-input:focus { border-color: #2563eb; }
-    .preset-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      max-height: 78px;
-      overflow-y: auto;
-    }
-    .pchip {
-      display: inline-flex;
-      align-items: center;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.09);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      overflow: hidden;
-    }
-    .pchip button {
-      border: none;
-      background: transparent;
-      color: #edf0f5;
-      font-size: 10.5px;
-      cursor: pointer;
-      padding: 2.5px 6px;
-      white-space: nowrap;
-    }
-    .pchip button.load:hover { color: #60a5fa; }
-    .pchip button.del { color: #9ca3af; padding: 2.5px 5px; }
-    .pchip button.del:hover { color: #f87171; background: rgba(255,255,255,0.06); }
-    .preset-empty { font-size: 10.5px; color: #9ca3af; }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      color: #e2e8f0;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 0 7px 0 3px;
-      border-right: 1px solid rgba(255, 255, 255, 0.14);
-      cursor: grab;
-    }
-    .brand:active { cursor: grabbing; }
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #6b7280;
-    }
-    .status-dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
-    .status-dot.frozen { background: #f59e0b; }
-    .status-dot.blackout { background: #ef4444; }
-
-    .sep {
-      width: 1px;
-      height: 16px;
-      background: rgba(255, 255, 255, 0.14);
-      margin: 0 2px;
-    }
-
-    .tbtn {
-      border: 1px solid transparent;
-      border-radius: 7px;
-      padding: 4.5px 9px;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      color: #edf0f5;
-      background: rgba(255, 255, 255, 0.08);
-      transition: background 0.12s, color 0.12s;
-    }
-    .tbtn:hover { background: rgba(255, 255, 255, 0.16); }
-    .tbtn.lock.active { background: #0f766e; color: #fff; }
-    .tbtn.adv.active { background: rgba(37, 99, 235, 0.35); border-color: rgba(96, 165, 250, 0.5); color: #bfdbfe; }
-    .tbtn.freeze.active { background: #d97706; color: #fff; }
-    .tbtn.black.active { background: #dc2626; color: #fff; }
-    .tbtn.live { background: #2563eb; color: #fff; }
-    .tbtn.live:hover { background: #1d4ed8; }
-    .tbtn.live.active { background: #16a34a; color: #fff; }
-    .tbtn.icon {
-      background: transparent;
-      color: #9ca3af;
-      padding: 4px 6px;
-      font-size: 12px;
-      line-height: 1;
-    }
-    .tbtn.icon:hover { background: rgba(255,255,255,0.12); color: #fff; }
-    .tbtn.close:hover { background: #dc2626; color: #fff; }
-
-    .seg-group {
-      display: inline-flex;
-      gap: 2px;
-      padding: 2px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.06);
-    }
-    .seg-btn {
-      border: none;
-      border-radius: 4px;
-      padding: 3px 7px;
-      font-size: 10.5px;
-      font-weight: 600;
-      cursor: pointer;
-      color: #9ca3af;
-      background: transparent;
-    }
-    .seg-btn:hover { color: #edf0f5; }
-    .seg-btn.active { background: #2563eb; color: #fff; }
-    .seg-btn.scale.active { background: #0f766e; color: #fff; }
   </style>
 </head>
 <body>
@@ -310,50 +129,6 @@
   </div>
   <div class="crop-label" id="cropLabel">0 × 0 · 16:9</div>
 
-  <div class="dock" id="toolbar">
-    <div class="dock-row">
-      <span class="brand" id="dragHandle" title="Geser posisi dock floating">
-        <span class="status-dot" id="statusDot"></span>
-        <span>gendev Crop</span>
-      </span>
-      <button class="tbtn dock-item lock" id="btnLock" title="Kunci agar klik tembus langsung ke aplikasi Zoom">Atur</button>
-      <button class="tbtn dock-item" id="btnTrim" title="Potong bar atas & bawah Zoom">Trim</button>
-      <button class="tbtn dock-item adv" id="btnAdv" title="Rasio aspek & mode skala">Rasio</button>
-      <button class="tbtn dock-item lock" id="btnPresets" title="Simpan atau muat preset crop">Preset</button>
-      <div class="sep"></div>
-      <button class="tbtn dock-item freeze" id="btnFreeze" title="Bekukan frame">Beku</button>
-      <button class="tbtn dock-item black" id="btnBlack" title="Layar hitam">Hitam</button>
-      <button class="tbtn dock-item live" id="btnLive" title="Tampilkan / Hentikan Proyektor">Tayang</button>
-      <button class="tbtn icon" id="btnCollapse" title="Ciutkan / Perluas dock">▴</button>
-      <button class="tbtn icon close" id="btnClose" title="Tutup Crop Floating">×</button>
-    </div>
-
-    <div class="dock-adv">
-      <span>Rasio:</span>
-      <div class="seg-group" id="aspectGroup">
-        <button class="seg-btn active" data-aspect="free">Bebas</button>
-        <button class="seg-btn" data-aspect="16:9">16:9</button>
-        <button class="seg-btn" data-aspect="4:3">4:3</button>
-        <button class="seg-btn" data-aspect="1:1">1:1</button>
-      </div>
-      <div class="sep"></div>
-      <span>Skala:</span>
-      <div class="seg-group" id="scaleGroup">
-        <button class="seg-btn scale active" data-scale="fit">Fit</button>
-        <button class="seg-btn scale" data-scale="fill">Fill</button>
-        <button class="seg-btn scale" data-scale="stretch">Stretch</button>
-      </div>
-    </div>
-
-    <div class="dock-presets">
-      <div class="preset-row">
-        <input class="preset-input" id="presetInput" type="text" placeholder="Nama preset (mis. Logo Gereja)" />
-        <button class="tbtn live" id="btnSavePreset">Simpan</button>
-      </div>
-      <div class="preset-chips" id="presetChips"></div>
-    </div>
-  </div>
-
   <script>
     const invoke = window.__TAURI__.core.invoke;
     const listen = window.__TAURI__.event.listen;
@@ -363,16 +138,6 @@
       sourceHeight: 720,
       crop: { x: 40, y: 60, width: 1200, height: 580 },
       locked: false,
-      collapsed: false,
-      showAdv: false,
-      showPresets: false,
-      presets: [],
-      aspect: "free",
-      scaleMode: "fit",
-      projectorLive: false,
-      blackout: false,
-      frozen: false,
-      clientAreaOnly: false,
     };
 
     const el = {
@@ -382,23 +147,6 @@
       dimRight: document.getElementById("dimRight"),
       cropBox: document.getElementById("cropBox"),
       cropLabel: document.getElementById("cropLabel"),
-      toolbar: document.getElementById("toolbar"),
-      dragHandle: document.getElementById("dragHandle"),
-      statusDot: document.getElementById("statusDot"),
-      btnLock: document.getElementById("btnLock"),
-      btnTrim: document.getElementById("btnTrim"),
-      btnAdv: document.getElementById("btnAdv"),
-      btnPresets: document.getElementById("btnPresets"),
-      presetInput: document.getElementById("presetInput"),
-      btnSavePreset: document.getElementById("btnSavePreset"),
-      presetChips: document.getElementById("presetChips"),
-      btnFreeze: document.getElementById("btnFreeze"),
-      btnBlack: document.getElementById("btnBlack"),
-      btnLive: document.getElementById("btnLive"),
-      btnCollapse: document.getElementById("btnCollapse"),
-      btnClose: document.getElementById("btnClose"),
-      aspectGroup: document.getElementById("aspectGroup"),
-      scaleGroup: document.getElementById("scaleGroup"),
     };
 
     function formatRatio(w, h) {
@@ -410,13 +158,6 @@
       return r.toFixed(2) + ":1";
     }
 
-    function targetRatioVal(aspect) {
-      if (aspect === "16:9") return 16 / 9;
-      if (aspect === "4:3") return 4 / 3;
-      if (aspect === "1:1") return 1;
-      return null;
-    }
-
     function clampCrop() {
       const minSize = 24;
       st.crop.width = Math.max(minSize, Math.min(st.crop.width, st.sourceWidth));
@@ -425,17 +166,22 @@
       st.crop.y = Math.max(0, Math.min(st.crop.y, st.sourceHeight - st.crop.height));
     }
 
-    function applyAspect(aspect) {
-      const tr = targetRatioVal(aspect);
-      if (!tr) return;
-      const cx = st.crop.x + st.crop.width / 2;
-      const cy = st.crop.y + st.crop.height / 2;
-      let nw = st.crop.width;
-      let nh = nw / tr;
-      if (nh > st.sourceHeight) { nh = st.sourceHeight; nw = nh * tr; }
-      if (nw > st.sourceWidth) { nw = st.sourceWidth; nh = nw / tr; }
-      st.crop = { x: cx - nw / 2, y: cy - nh / 2, width: nw, height: nh };
-      clampCrop();
+    let regionTimer = null;
+    function syncLockedRegion() {
+      clearTimeout(regionTimer);
+      regionTimer = setTimeout(() => {
+        if (!st.locked) return;
+        const dpr = window.devicePixelRatio || 1;
+        const cb = el.cropBox.getBoundingClientRect();
+        const b = Math.max(3, Math.round(3 * dpr));
+        const rects = [
+          { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: Math.round(cb.width * dpr), height: b },
+          { x: Math.round(cb.left * dpr), y: Math.round((cb.bottom * dpr) - b), width: Math.round(cb.width * dpr), height: b },
+          { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
+          { x: Math.round((cb.right * dpr) - b), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
+        ];
+        invoke("set_overlay_passthrough", { rects }).catch(() => {});
+      }, 20);
     }
 
     function render() {
@@ -466,62 +212,7 @@
       el.dimRight.style.cssText = `left:${left + width}px;top:${top}px;width:${Math.max(0, vw - (left + width))}px;height:${height}px;`;
 
       document.body.classList.toggle("locked", st.locked);
-      el.toolbar.classList.toggle("collapsed", st.collapsed);
-      el.toolbar.classList.toggle("show-adv", st.showAdv && !st.collapsed);
-      el.toolbar.classList.toggle("show-presets", st.showPresets && !st.collapsed);
-
-      el.btnLock.textContent = st.locked ? "Tembus" : "Atur";
-      el.btnLock.classList.toggle("active", st.locked);
-      el.btnAdv.textContent = st.aspect === "free" ? "Rasio" : st.aspect;
-      el.btnAdv.classList.toggle("active", st.showAdv && !st.collapsed);
-      el.btnPresets.classList.toggle("active", st.showPresets && !st.collapsed);
-      el.btnFreeze.classList.toggle("active", st.frozen);
-      el.btnBlack.classList.toggle("active", st.blackout);
-      el.btnLive.textContent = st.projectorLive ? "Live" : "Tayang";
-      el.btnLive.classList.toggle("active", st.projectorLive);
-      el.btnCollapse.textContent = st.collapsed ? "▾" : "▴";
-
-      el.statusDot.className = "status-dot";
-      if (st.projectorLive) {
-        if (st.blackout) el.statusDot.classList.add("blackout");
-        else if (st.frozen) el.statusDot.classList.add("frozen");
-        else el.statusDot.classList.add("live");
-      }
-
-      el.aspectGroup.querySelectorAll(".seg-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.aspect === st.aspect);
-      });
-      el.scaleGroup.querySelectorAll(".seg-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.scale === st.scaleMode);
-      });
-
       if (st.locked) syncLockedRegion();
-    }
-
-    let regionTimer = null;
-    function syncLockedRegion() {
-      clearTimeout(regionTimer);
-      regionTimer = setTimeout(() => {
-        if (!st.locked) return;
-        const dpr = window.devicePixelRatio || 1;
-        const tb = el.toolbar.getBoundingClientRect();
-        const cb = el.cropBox.getBoundingClientRect();
-        const b = Math.max(3, Math.round(3 * dpr));
-
-        const rects = [
-          {
-            x: Math.round(tb.left * dpr),
-            y: Math.round(tb.top * dpr),
-            width: Math.round(tb.width * dpr),
-            height: Math.round(tb.height * dpr),
-          },
-          { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: Math.round(cb.width * dpr), height: b },
-          { x: Math.round(cb.left * dpr), y: Math.round((cb.bottom * dpr) - b), width: Math.round(cb.width * dpr), height: b },
-          { x: Math.round(cb.left * dpr), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
-          { x: Math.round((cb.right * dpr) - b), y: Math.round(cb.top * dpr), width: b, height: Math.round(cb.height * dpr) },
-        ];
-        invoke("set_overlay_passthrough", { rects }).catch(() => {});
-      }, 20);
     }
 
     let emitTimer = null;
@@ -536,10 +227,9 @@
             height: Math.round(st.crop.height),
           },
         }).catch(() => {});
-      }, 28);
+      }, 24);
     }
 
-    // Drag & resize viewfinder crop box
     let drag = null;
     el.cropBox.addEventListener("pointerdown", (e) => {
       if (st.locked) return;
@@ -575,11 +265,6 @@
           y = Math.min(maxY, Math.max(0, o.y + dy));
           height = o.y + o.height - y;
         }
-        const tr = targetRatioVal(st.aspect);
-        if (tr) {
-          if (drag.dir === "n" || drag.dir === "s") width = height * tr;
-          else height = width / tr;
-        }
       }
 
       st.crop = { x, y, width, height };
@@ -593,182 +278,13 @@
       document.body.classList.remove("dragging");
     });
 
-    // Drag floating dock anywhere inside Zoom window
-    let tbDrag = null;
-    el.dragHandle.addEventListener("pointerdown", (e) => {
-      const r = el.toolbar.getBoundingClientRect();
-      tbDrag = { offsetX: e.clientX - r.left, offsetY: e.clientY - r.top };
-      el.toolbar.style.transform = "none";
-      el.toolbar.style.left = r.left + "px";
-      el.toolbar.style.top = r.top + "px";
-      el.dragHandle.setPointerCapture(e.pointerId);
-      e.preventDefault();
-    });
-    el.dragHandle.addEventListener("pointermove", (e) => {
-      if (!tbDrag) return;
-      const left = Math.max(4, Math.min(window.innerWidth - el.toolbar.offsetWidth - 4, e.clientX - tbDrag.offsetX));
-      const top = Math.max(4, Math.min(window.innerHeight - el.toolbar.offsetHeight - 4, e.clientY - tbDrag.offsetY));
-      el.toolbar.style.left = left + "px";
-      el.toolbar.style.top = top + "px";
-      if (st.locked) syncLockedRegion();
-    });
-    el.dragHandle.addEventListener("pointerup", () => { tbDrag = null; });
-
-    // Dock controls
-    el.btnLock.addEventListener("click", async () => {
-      st.locked = !st.locked;
-      if (!st.locked) await invoke("set_overlay_passthrough", { rects: [] }).catch(() => {});
-      render();
-    });
-
-    el.btnTrim.addEventListener("click", () => {
-      const trimTop = st.clientAreaOnly ? 44 : 52;
-      const trimBottom = st.clientAreaOnly ? 74 : 84;
-      const trimSide = st.clientAreaOnly ? 6 : 12;
-      st.crop = {
-        x: trimSide,
-        y: trimTop,
-        width: Math.max(64, st.sourceWidth - trimSide * 2),
-        height: Math.max(64, st.sourceHeight - trimTop - trimBottom),
-      };
-      clampCrop();
-      render();
-      pushCropToBackend();
-    });
-
-    const PRESETS_KEY = "gendev_crop_presets_v1";
-    const LEGACY_PRESETS_KEY = "zoomcrop_presets_v1";
-
-    function loadLocalPresets() {
-      try {
-        return JSON.parse(
-          localStorage.getItem(PRESETS_KEY) ||
-            localStorage.getItem(LEGACY_PRESETS_KEY) ||
-            "[]"
-        );
-      } catch {
-        return [];
-      }
-    }
-
-    function renderPresetChips() {
-      el.presetChips.innerHTML = "";
-      if (!st.presets || st.presets.length === 0) {
-        const em = document.createElement("span");
-        em.className = "preset-empty";
-        em.textContent = "Belum ada preset tersimpan.";
-        el.presetChips.appendChild(em);
-        return;
-      }
-      st.presets.forEach((p, idx) => {
-        const chip = document.createElement("div");
-        chip.className = "pchip";
-
-        const btnLoad = document.createElement("button");
-        btnLoad.className = "load";
-        btnLoad.textContent = `${p.name} (${Math.round(p.crop.width)}×${Math.round(p.crop.height)})`;
-        btnLoad.addEventListener("click", () => {
-          st.crop = { ...p.crop };
-          if (p.scaleMode) st.scaleMode = p.scaleMode;
-          clampCrop();
-          render();
-          pushCropToBackend();
-          invoke("overlay_quick_action", { action: "load_preset:" + idx }).catch(() => {});
-        });
-
-        const btnDel = document.createElement("button");
-        btnDel.className = "del";
-        btnDel.textContent = "×";
-        btnDel.title = "Hapus preset";
-        btnDel.addEventListener("click", () => {
-          invoke("overlay_quick_action", { action: "delete_preset:" + idx }).catch(() => {});
-          st.presets = st.presets.filter((_, i) => i !== idx);
-          renderPresetChips();
-        });
-
-        chip.appendChild(btnLoad);
-        chip.appendChild(btnDel);
-        el.presetChips.appendChild(chip);
-      });
-    }
-
-    function saveFloatingPreset() {
-      const name = el.presetInput.value.trim();
-      if (!name) return;
-      const item = {
-        name,
-        scaleMode: st.scaleMode,
-        crop: {
-          x: Math.round(st.crop.x),
-          y: Math.round(st.crop.y),
-          width: Math.round(st.crop.width),
-          height: Math.round(st.crop.height),
-        },
-      };
-      st.presets = [...(st.presets || []), item];
-      el.presetInput.value = "";
-      renderPresetChips();
-      invoke("overlay_quick_action", { action: "save_preset:" + JSON.stringify(item) }).catch(() => {});
-    }
-
-    el.btnAdv.addEventListener("click", () => {
-      st.showAdv = !st.showAdv;
-      if (st.showAdv) st.showPresets = false;
-      render();
-    });
-
-    el.btnPresets.addEventListener("click", () => {
-      st.showPresets = !st.showPresets;
-      if (st.showPresets) {
-        st.showAdv = false;
-        st.presets = loadLocalPresets();
-        renderPresetChips();
-      }
-      render();
-    });
-
-    el.btnSavePreset.addEventListener("click", saveFloatingPreset);
-    el.presetInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") saveFloatingPreset();
-    });
-
-    el.btnCollapse.addEventListener("click", () => {
-      st.collapsed = !st.collapsed;
-      if (st.collapsed) { st.showAdv = false; st.showPresets = false; }
-      render();
-    });
-
-    el.aspectGroup.addEventListener("click", (e) => {
-      const a = e.target.dataset?.aspect;
-      if (!a) return;
-      st.aspect = a;
-      if (a !== "free") applyAspect(a);
-      render();
-      pushCropToBackend();
-    });
-
-    el.scaleGroup.addEventListener("click", (e) => {
-      const s = e.target.dataset?.scale;
-      if (!s) return;
-      st.scaleMode = s;
-      render();
-      invoke("overlay_quick_action", { action: "scale:" + s }).catch(() => {});
-    });
-
-    el.btnFreeze.addEventListener("click", () => invoke("overlay_quick_action", { action: "toggle_freeze" }));
-    el.btnBlack.addEventListener("click", () => invoke("overlay_quick_action", { action: "toggle_blackout" }));
-    el.btnLive.addEventListener("click", () => invoke("overlay_quick_action", { action: "toggle_projector" }));
-    el.btnClose.addEventListener("click", () => invoke("overlay_quick_action", { action: "close_overlay" }));
-
-    // Arrow key precision nudge (ignored while typing preset name)
     window.addEventListener("keydown", (e) => {
-      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
       if (st.locked) return;
       const step = e.shiftKey ? 10 : 1;
-      if (e.key === "ArrowLeft") { st.crop.x -= step; }
-      else if (e.key === "ArrowRight") { st.crop.x += step; }
-      else if (e.key === "ArrowUp") { st.crop.y -= step; }
-      else if (e.key === "ArrowDown") { st.crop.y += step; }
+      if (e.key === "ArrowLeft") st.crop.x -= step;
+      else if (e.key === "ArrowRight") st.crop.x += step;
+      else if (e.key === "ArrowUp") st.crop.y -= step;
+      else if (e.key === "ArrowDown") st.crop.y += step;
       else return;
       e.preventDefault();
       clampCrop();
@@ -784,11 +300,7 @@
       st.sourceWidth = Math.max(1, p.source_width || st.sourceWidth);
       st.sourceHeight = Math.max(1, p.source_height || st.sourceHeight);
       if (p.crop) st.crop = { ...p.crop };
-      if (p.scale_mode) st.scaleMode = p.scale_mode;
-      st.projectorLive = Boolean(p.projector_live);
-      st.blackout = Boolean(p.blackout);
-      st.frozen = Boolean(p.frozen);
-      st.clientAreaOnly = Boolean(p.client_area_only);
+      st.locked = Boolean(p.locked);
       clampCrop();
       render();
     });
@@ -810,27 +322,9 @@
         clampCrop();
       }
       render();
-      if (st.locked) {
-        syncLockedRegion();
-      }
+      if (st.locked) syncLockedRegion();
     });
 
-    listen("overlay-presets-updated", (event) => {
-      if (Array.isArray(event.payload)) {
-        st.presets = event.payload;
-        renderPresetChips();
-      }
-    });
-
-    window.addEventListener("storage", (e) => {
-      if (e.key === PRESETS_KEY || e.key === LEGACY_PRESETS_KEY) {
-        st.presets = loadLocalPresets();
-        renderPresetChips();
-      }
-    });
-
-    st.presets = loadLocalPresets();
-    renderPresetChips();
     render();
   </script>
 </body>
