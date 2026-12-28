@@ -4,12 +4,17 @@ use crate::models::{RegionRect, WindowRect};
 pub fn get_source_window_rect(hwnd_val: isize, client_area_only: bool) -> Result<WindowRect, String> {
     use windows::Win32::Foundation::{HWND, POINT, RECT};
     use windows::Win32::Graphics::Gdi::ClientToScreen;
-    use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect, IsIconic, IsWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClientRect, GetWindowRect, IsIconic, IsWindow, IsWindowVisible,
+    };
 
     let hwnd = HWND(hwnd_val as *mut std::ffi::c_void);
     unsafe {
         if !IsWindow(hwnd).as_bool() {
             return Err("Jendela sumber sudah ditutup.".to_string());
+        }
+        if !IsWindowVisible(hwnd).as_bool() {
+            return Err("Jendela sumber sedang tersembunyi.".to_string());
         }
         if IsIconic(hwnd).as_bool() {
             return Err(
@@ -56,25 +61,88 @@ pub fn get_source_window_rect(
     Err("Crop Floating jendela hanya tersedia di Windows.".to_string())
 }
 
+/// Returns true ONLY when the user's active foreground window is the selected
+/// source window itself, another popup/dialog owned by the same process (e.g.
+/// Zoom meeting toolbar/dialog), or the floating overlay window itself.
+/// When the user switches to ANY other app (Firefox, Chrome, Explorer, etc.),
+/// this returns false so the overlay hides immediately and never blocks them.
 #[cfg(windows)]
-pub fn position_overlay_window(overlay_hwnd_val: isize, rect: &WindowRect) -> Result<(), String> {
+pub fn is_source_foreground(source_hwnd_val: isize, overlay_hwnd_val: isize) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() {
+            return false;
+        }
+        let fg_val = fg.0 as isize;
+        if fg_val == source_hwnd_val || fg_val == overlay_hwnd_val {
+            return true;
+        }
+
+        let src = HWND(source_hwnd_val as *mut std::ffi::c_void);
+        let mut fg_pid: u32 = 0;
+        let mut src_pid: u32 = 0;
+        GetWindowThreadProcessId(fg, Some(&mut fg_pid));
+        GetWindowThreadProcessId(src, Some(&mut src_pid));
+
+        src_pid != 0 && fg_pid == src_pid
+    }
+}
+
+#[cfg(not(windows))]
+pub fn is_source_foreground(_source_hwnd_val: isize, _overlay_hwnd_val: isize) -> bool {
+    false
+}
+
+/// Brings the selected source window (e.g. Zoom) into focus when the operator
+/// clicks "Crop Floating" so the overlay appears immediately on top of it.
+#[cfg(windows)]
+pub fn focus_source_window(source_hwnd_val: isize) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+        IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
+    let hwnd = HWND(source_hwnd_val as *mut std::ffi::c_void);
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn focus_source_window(_source_hwnd_val: isize) {}
+
+/// Moves overlay to exact physical virtual-screen coordinates of the source window.
+/// Calls SetWindowPos cleanly without stealing focus or jumping to monitor (0,0)
+/// on mixed-DPI multi-monitor setups.
+#[cfg(windows)]
+pub fn position_overlay_window(
+    overlay_hwnd_val: isize,
+    rect: &WindowRect,
+    show: bool,
+) -> Result<(), String> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SW_SHOWNOACTIVATE,
     };
 
     let hwnd = HWND(overlay_hwnd_val as *mut std::ffi::c_void);
+    let flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+
     unsafe {
-        SetWindowPos(
-            hwnd,
-            HWND_TOPMOST,
-            rect.x,
-            rect.y,
-            rect.width,
-            rect.height,
-            SWP_SHOWWINDOW | SWP_NOACTIVATE,
-        )
-        .map_err(|e| format!("Gagal menempelkan Crop Floating di atas jendela sumber: {}", e))?;
+        SetWindowPos(hwnd, HWND_TOPMOST, rect.x, rect.y, rect.width, rect.height, flags)
+            .map_err(|e| format!("Gagal memposisikan Crop Floating di atas jendela sumber: {}", e))?;
+
+        if show {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            // Re-apply bounds once after showing so Windows mixed-DPI scaling snaps cleanly
+            let _ = SetWindowPos(hwnd, HWND_TOPMOST, rect.x, rect.y, rect.width, rect.height, flags);
+        }
     }
     Ok(())
 }
@@ -83,11 +151,26 @@ pub fn position_overlay_window(overlay_hwnd_val: isize, rect: &WindowRect) -> Re
 pub fn position_overlay_window(
     _overlay_hwnd_val: isize,
     _rect: &WindowRect,
+    _show: bool,
 ) -> Result<(), String> {
     Err("Crop Floating jendela hanya tersedia di Windows.".to_string())
 }
 
-/// Applies a composite window region so that in locked ("Tembus Zoom") mode,
+#[cfg(windows)]
+pub fn set_overlay_visible(overlay_hwnd_val: isize, visible: bool) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
+
+    let hwnd = HWND(overlay_hwnd_val as *mut std::ffi::c_void);
+    unsafe {
+        let _ = ShowWindow(hwnd, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
+    }
+}
+
+#[cfg(not(windows))]
+pub fn set_overlay_visible(_overlay_hwnd_val: isize, _visible: bool) {}
+
+/// Applies a composite window region so that in locked ("Tembus") mode,
 /// only the floating mini-toolbar and thin crop border receive mouse input,
 /// while clicks inside/outside pass straight through to Zoom underneath.
 /// Passing an empty slice clears the region (full interactive drag/resize).
@@ -117,7 +200,7 @@ pub fn apply_overlay_region(overlay_hwnd_val: isize, rects: &[RegionRect]) -> Re
             let y2 = r.y + r.height.max(1);
             let part = CreateRectRgn(x1, y1, x2, y2);
             if !part.is_invalid() {
-                CombineRgn(combined, combined, part, RGN_OR);
+                let _ = CombineRgn(combined, combined, part, RGN_OR);
                 let _ = DeleteObject(part);
             }
         }

@@ -143,9 +143,64 @@
       white-space: nowrap;
     }
     .dock.show-adv .dock-adv { display: flex; }
+    .dock-presets {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 7px 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(0, 0, 0, 0.30);
+    }
+    .dock.show-presets .dock-presets { display: flex; }
     .dock.collapsed .dock-item,
     .dock.collapsed .dock-adv,
+    .dock.collapsed .dock-presets,
     .dock.collapsed .sep { display: none !important; }
+    .preset-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .preset-input {
+      flex: 1;
+      min-width: 150px;
+      background: rgba(16, 19, 25, 0.96);
+      color: #edf0f5;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      outline: none;
+    }
+    .preset-input:focus { border-color: #2563eb; }
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      max-height: 78px;
+      overflow-y: auto;
+    }
+    .pchip {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    .pchip button {
+      border: none;
+      background: transparent;
+      color: #edf0f5;
+      font-size: 10.5px;
+      cursor: pointer;
+      padding: 2.5px 6px;
+      white-space: nowrap;
+    }
+    .pchip button.load:hover { color: #60a5fa; }
+    .pchip button.del { color: #9ca3af; padding: 2.5px 5px; }
+    .pchip button.del:hover { color: #f87171; background: rgba(255,255,255,0.06); }
+    .preset-empty { font-size: 10.5px; color: #9ca3af; }
 
     .brand {
       display: inline-flex;
@@ -264,6 +319,7 @@
       <button class="tbtn dock-item lock" id="btnLock" title="Kunci agar klik tembus langsung ke aplikasi Zoom">Atur</button>
       <button class="tbtn dock-item" id="btnTrim" title="Potong bar atas & bawah Zoom">Trim</button>
       <button class="tbtn dock-item adv" id="btnAdv" title="Rasio aspek & mode skala">Rasio</button>
+      <button class="tbtn dock-item lock" id="btnPresets" title="Simpan atau muat preset crop">Preset</button>
       <div class="sep"></div>
       <button class="tbtn dock-item freeze" id="btnFreeze" title="Bekukan frame">Beku</button>
       <button class="tbtn dock-item black" id="btnBlack" title="Layar hitam">Hitam</button>
@@ -288,6 +344,14 @@
         <button class="seg-btn scale" data-scale="stretch">Stretch</button>
       </div>
     </div>
+
+    <div class="dock-presets">
+      <div class="preset-row">
+        <input class="preset-input" id="presetInput" type="text" placeholder="Nama preset (mis. Logo Gereja)" />
+        <button class="tbtn live" id="btnSavePreset">Simpan</button>
+      </div>
+      <div class="preset-chips" id="presetChips"></div>
+    </div>
   </div>
 
   <script>
@@ -301,6 +365,8 @@
       locked: false,
       collapsed: false,
       showAdv: false,
+      showPresets: false,
+      presets: [],
       aspect: "free",
       scaleMode: "fit",
       projectorLive: false,
@@ -322,6 +388,10 @@
       btnLock: document.getElementById("btnLock"),
       btnTrim: document.getElementById("btnTrim"),
       btnAdv: document.getElementById("btnAdv"),
+      btnPresets: document.getElementById("btnPresets"),
+      presetInput: document.getElementById("presetInput"),
+      btnSavePreset: document.getElementById("btnSavePreset"),
+      presetChips: document.getElementById("presetChips"),
       btnFreeze: document.getElementById("btnFreeze"),
       btnBlack: document.getElementById("btnBlack"),
       btnLive: document.getElementById("btnLive"),
@@ -398,11 +468,13 @@
       document.body.classList.toggle("locked", st.locked);
       el.toolbar.classList.toggle("collapsed", st.collapsed);
       el.toolbar.classList.toggle("show-adv", st.showAdv && !st.collapsed);
+      el.toolbar.classList.toggle("show-presets", st.showPresets && !st.collapsed);
 
       el.btnLock.textContent = st.locked ? "Tembus" : "Atur";
       el.btnLock.classList.toggle("active", st.locked);
       el.btnAdv.textContent = st.aspect === "free" ? "Rasio" : st.aspect;
       el.btnAdv.classList.toggle("active", st.showAdv && !st.collapsed);
+      el.btnPresets.classList.toggle("active", st.showPresets && !st.collapsed);
       el.btnFreeze.classList.toggle("active", st.frozen);
       el.btnBlack.classList.toggle("active", st.blackout);
       el.btnLive.textContent = st.projectorLive ? "Live" : "Tayang";
@@ -564,14 +636,105 @@
       pushCropToBackend();
     });
 
+    const PRESETS_KEY = "gendev_crop_presets_v1";
+    const LEGACY_PRESETS_KEY = "zoomcrop_presets_v1";
+
+    function loadLocalPresets() {
+      try {
+        return JSON.parse(
+          localStorage.getItem(PRESETS_KEY) ||
+            localStorage.getItem(LEGACY_PRESETS_KEY) ||
+            "[]"
+        );
+      } catch {
+        return [];
+      }
+    }
+
+    function renderPresetChips() {
+      el.presetChips.innerHTML = "";
+      if (!st.presets || st.presets.length === 0) {
+        const em = document.createElement("span");
+        em.className = "preset-empty";
+        em.textContent = "Belum ada preset tersimpan.";
+        el.presetChips.appendChild(em);
+        return;
+      }
+      st.presets.forEach((p, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "pchip";
+
+        const btnLoad = document.createElement("button");
+        btnLoad.className = "load";
+        btnLoad.textContent = `${p.name} (${Math.round(p.crop.width)}×${Math.round(p.crop.height)})`;
+        btnLoad.addEventListener("click", () => {
+          st.crop = { ...p.crop };
+          if (p.scaleMode) st.scaleMode = p.scaleMode;
+          clampCrop();
+          render();
+          pushCropToBackend();
+          invoke("overlay_quick_action", { action: "load_preset:" + idx }).catch(() => {});
+        });
+
+        const btnDel = document.createElement("button");
+        btnDel.className = "del";
+        btnDel.textContent = "×";
+        btnDel.title = "Hapus preset";
+        btnDel.addEventListener("click", () => {
+          invoke("overlay_quick_action", { action: "delete_preset:" + idx }).catch(() => {});
+          st.presets = st.presets.filter((_, i) => i !== idx);
+          renderPresetChips();
+        });
+
+        chip.appendChild(btnLoad);
+        chip.appendChild(btnDel);
+        el.presetChips.appendChild(chip);
+      });
+    }
+
+    function saveFloatingPreset() {
+      const name = el.presetInput.value.trim();
+      if (!name) return;
+      const item = {
+        name,
+        scaleMode: st.scaleMode,
+        crop: {
+          x: Math.round(st.crop.x),
+          y: Math.round(st.crop.y),
+          width: Math.round(st.crop.width),
+          height: Math.round(st.crop.height),
+        },
+      };
+      st.presets = [...(st.presets || []), item];
+      el.presetInput.value = "";
+      renderPresetChips();
+      invoke("overlay_quick_action", { action: "save_preset:" + JSON.stringify(item) }).catch(() => {});
+    }
+
     el.btnAdv.addEventListener("click", () => {
       st.showAdv = !st.showAdv;
+      if (st.showAdv) st.showPresets = false;
       render();
+    });
+
+    el.btnPresets.addEventListener("click", () => {
+      st.showPresets = !st.showPresets;
+      if (st.showPresets) {
+        st.showAdv = false;
+        st.presets = loadLocalPresets();
+        renderPresetChips();
+      }
+      render();
+    });
+
+    el.btnSavePreset.addEventListener("click", saveFloatingPreset);
+    el.presetInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") saveFloatingPreset();
     });
 
     el.btnCollapse.addEventListener("click", () => {
       st.collapsed = !st.collapsed;
-      if (st.collapsed) st.showAdv = false;
+      if (st.collapsed) { st.showAdv = false; st.showPresets = false; }
       render();
     });
 
@@ -597,8 +760,9 @@
     el.btnLive.addEventListener("click", () => invoke("overlay_quick_action", { action: "toggle_projector" }));
     el.btnClose.addEventListener("click", () => invoke("overlay_quick_action", { action: "close_overlay" }));
 
-    // Arrow key precision nudge
+    // Arrow key precision nudge (ignored while typing preset name)
     window.addEventListener("keydown", (e) => {
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
       if (st.locked) return;
       const step = e.shiftKey ? 10 : 1;
       if (e.key === "ArrowLeft") { st.crop.x -= step; }
@@ -638,6 +802,35 @@
       render();
     });
 
+    listen("overlay-visibility-restored", (event) => {
+      const r = event.payload;
+      if (r && r.width > 0 && r.height > 0) {
+        st.sourceWidth = Math.max(1, r.width);
+        st.sourceHeight = Math.max(1, r.height);
+        clampCrop();
+      }
+      render();
+      if (st.locked) {
+        syncLockedRegion();
+      }
+    });
+
+    listen("overlay-presets-updated", (event) => {
+      if (Array.isArray(event.payload)) {
+        st.presets = event.payload;
+        renderPresetChips();
+      }
+    });
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === PRESETS_KEY || e.key === LEGACY_PRESETS_KEY) {
+        st.presets = loadLocalPresets();
+        renderPresetChips();
+      }
+    });
+
+    st.presets = loadLocalPresets();
+    renderPresetChips();
     render();
   </script>
 </body>

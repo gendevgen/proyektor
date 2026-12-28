@@ -396,9 +396,10 @@ fn show_floating_crop(
     let rect = win32_overlay::get_source_window_rect(config.source_hwnd, config.client_area_only)?;
     let overlay_hwnd = get_hwnd(&overlay_win)?;
 
+    // Focus the selected source app (e.g. Zoom) so the floating crop appears immediately on it
+    win32_overlay::focus_source_window(config.source_hwnd);
     win32_overlay::apply_overlay_region(overlay_hwnd, &[])?;
-    win32_overlay::position_overlay_window(overlay_hwnd, &rect)?;
-    overlay_win.show().map_err(|e| e.to_string())?;
+    win32_overlay::position_overlay_window(overlay_hwnd, &rect, true)?;
 
     let projector_live = state.projector_live.lock().map(|l| *l).unwrap_or(false);
     if let Ok(mut cfg) = state.overlay_config.lock() {
@@ -428,8 +429,11 @@ fn show_floating_crop(
 
         std::thread::spawn(move || {
             let mut last_rect: Option<WindowRect> = Some(rect);
+            let mut last_visible = true;
+            let mut last_hwnd = source_hwnd;
+
             while running.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(220));
+                std::thread::sleep(Duration::from_millis(120));
                 if !running.load(Ordering::SeqCst) {
                     break;
                 }
@@ -444,21 +448,45 @@ fn show_floating_crop(
                     })
                     .unwrap_or((source_hwnd, client_area_only));
 
-                match win32_overlay::get_source_window_rect(tracked_hwnd, tracked_client_only) {
-                    Ok(next_rect) => {
-                        if last_rect != Some(next_rect) {
-                            if let Some(ov) = app_handle.get_webview_window("crop_overlay") {
-                                if let Ok(ov_hwnd) = get_hwnd(&ov) {
-                                    let _ = win32_overlay::position_overlay_window(ov_hwnd, &next_rect);
-                                    let _ = ov.emit("overlay-source-resized", next_rect);
-                                }
+                let Some(ov) = app_handle.get_webview_window("crop_overlay") else {
+                    continue;
+                };
+                let Ok(ov_hwnd) = get_hwnd(&ov) else {
+                    continue;
+                };
+
+                if tracked_hwnd != last_hwnd {
+                    last_hwnd = tracked_hwnd;
+                    last_rect = None;
+                }
+
+                let is_active = win32_overlay::is_source_foreground(tracked_hwnd, ov_hwnd);
+                let rect_result = win32_overlay::get_source_window_rect(tracked_hwnd, tracked_client_only);
+
+                match (is_active, rect_result) {
+                    (true, Ok(next_rect)) => {
+                        let moved = last_rect != Some(next_rect);
+                        if !last_visible || moved {
+                            let _ = win32_overlay::position_overlay_window(
+                                ov_hwnd,
+                                &next_rect,
+                                !last_visible,
+                            );
+                            if moved {
+                                let _ = ov.emit("overlay-source-resized", next_rect);
+                            }
+                            if !last_visible {
+                                let _ = ov.emit("overlay-visibility-restored", next_rect);
                             }
                             last_rect = Some(next_rect);
+                            last_visible = true;
                         }
                     }
-                    Err(_) => {
-                        if let Some(ov) = app_handle.get_webview_window("crop_overlay") {
-                            let _ = ov.hide();
+                    _ => {
+                        // Hide immediately when user switches to ANY other app or minimizes source
+                        if last_visible {
+                            win32_overlay::set_overlay_visible(ov_hwnd, false);
+                            last_visible = false;
                         }
                     }
                 }

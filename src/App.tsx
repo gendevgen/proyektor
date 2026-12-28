@@ -608,6 +608,10 @@ function OperatorPanel() {
           onToggleFreeze={handleToggleFreeze}
           onToggleBlackout={handleToggleBlackout}
           onMediaDimensions={handleMediaDimensions}
+          presets={presets}
+          onSavePreset={handleSavePreset}
+          onLoadPreset={handleLoadPreset}
+          onDeletePreset={handleDeletePreset}
           toast={toast}
         />
       </main>

@@ -11,8 +11,9 @@ import {
   ChevronUp,
   SlidersHorizontal,
   GripVertical,
+  Bookmark,
 } from "lucide-react";
-import { CropRect, ScaleMode } from "../types/projector";
+import { CropPreset, CropRect, ScaleMode } from "../types/projector";
 import {
   AspectPreset,
   MIN_CROP_SIZE,
@@ -43,6 +44,10 @@ interface CropStageProps {
   onToggleFreeze: () => void;
   onToggleBlackout: () => void;
   onMediaDimensions: (w: number, h: number) => void;
+  presets: CropPreset[];
+  onSavePreset: (name: string) => boolean;
+  onLoadPreset: (preset: CropPreset) => void;
+  onDeletePreset: (index: number) => void;
   toast: { message: string; isError: boolean } | null;
 }
 
@@ -94,6 +99,10 @@ export const CropStage: React.FC<CropStageProps> = ({
   onToggleFreeze,
   onToggleBlackout,
   onMediaDimensions,
+  presets,
+  onSavePreset,
+  onLoadPreset,
+  onDeletePreset,
   toast,
 }) => {
   const stageWrapRef = useRef<HTMLDivElement>(null);
@@ -105,6 +114,8 @@ export const CropStage: React.FC<CropStageProps> = ({
   const [overlayLocked, setOverlayLocked] = useState(false);
   const [toolbarCollapsed, setToolbarCollapsed] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showPresets, setShowPresets] = useState(false);
+  const [floatingPresetName, setFloatingPresetName] = useState("");
   const [aspectPreset, setAspectPreset] = useState<AspectPreset>("free");
   const [isDragging, setIsDragging] = useState(false);
   const [toolbarPos, setToolbarPos] = useState<{ x: number; y: number } | null>(
@@ -127,6 +138,8 @@ export const CropStage: React.FC<CropStageProps> = ({
       setOverlayLocked(false);
       setToolbarCollapsed(false);
       setShowAdvanced(false);
+      setShowPresets(false);
+      setFloatingPresetName("");
       setToolbarPos(null);
     }
   }, [floatingCropActive]);
@@ -506,7 +519,10 @@ export const CropStage: React.FC<CropStageProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => setShowAdvanced((v) => !v)}
+                        onClick={() => {
+                          setShowAdvanced((v) => !v);
+                          setShowPresets(false);
+                        }}
                         title="Rasio aspek & mode skala"
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-[7px] text-[11px] font-semibold transition-colors cursor-pointer ${
                           showAdvanced
@@ -516,6 +532,23 @@ export const CropStage: React.FC<CropStageProps> = ({
                       >
                         <SlidersHorizontal className="w-3 h-3" />
                         <span>{aspectPreset === "free" ? "Rasio" : aspectPreset}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPresets((v) => !v);
+                          setShowAdvanced(false);
+                        }}
+                        title="Simpan atau muat preset crop langsung dari floating"
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-[7px] text-[11px] font-semibold transition-colors cursor-pointer ${
+                          showPresets
+                            ? "bg-accent/30 text-[#5eead4] border border-accent/50"
+                            : "bg-white/8 hover:bg-white/14 text-text"
+                        }`}
+                      >
+                        <Bookmark className="w-3 h-3" />
+                        <span>Preset</span>
                       </button>
 
                       <div className="w-px h-4 bg-white/12 mx-0.5" />
@@ -569,6 +602,7 @@ export const CropStage: React.FC<CropStageProps> = ({
                     onClick={() => {
                       setToolbarCollapsed((v) => !v);
                       setShowAdvanced(false);
+                      setShowPresets(false);
                     }}
                     title={toolbarCollapsed ? "Perluas dock" : "Ciutkan dock"}
                     className="inline-flex items-center justify-center w-6 h-6 rounded-[6px] text-muted hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
@@ -631,6 +665,71 @@ export const CropStage: React.FC<CropStageProps> = ({
                     <span className="ml-auto text-muted">
                       Panah: geser 1px (Shift: 10px)
                     </span>
+                  </div>
+                )}
+
+                {/* Inline Save / Load Preset Drawer */}
+                {!toolbarCollapsed && showPresets && (
+                  <div className="px-2.5 py-2 border-t border-white/10 bg-black/30 flex flex-col gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={floatingPresetName}
+                        onChange={(e) => setFloatingPresetName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            if (onSavePreset(floatingPresetName)) {
+                              setFloatingPresetName("");
+                            }
+                          }
+                        }}
+                        placeholder="Nama preset (mis. Logo Gereja)"
+                        className="flex-1 min-w-[160px] bg-input-bg/95 text-text border border-white/15 rounded-[6px] px-2 py-1 text-[11px] outline-none focus:border-primary"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onSavePreset(floatingPresetName)) {
+                            setFloatingPresetName("");
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-[6px] bg-primary hover:bg-primary-hover text-white text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1 max-h-[82px] overflow-y-auto operator-scroll">
+                      {presets.length === 0 ? (
+                        <span className="text-[10.5px] text-muted py-0.5">
+                          Belum ada preset tersimpan.
+                        </span>
+                      ) : (
+                        presets.map((p, idx) => (
+                          <div
+                            key={`${p.name}-${idx}`}
+                            className="inline-flex items-center bg-white/8 border border-white/12 rounded-[6px] overflow-hidden"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onLoadPreset(p)}
+                              className="px-2 py-0.5 text-[10.5px] text-text hover:text-[#60a5fa] cursor-pointer whitespace-nowrap tabular-nums"
+                            >
+                              {p.name} ({Math.round(p.crop.width)}×
+                              {Math.round(p.crop.height)})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeletePreset(idx)}
+                              title="Hapus preset"
+                              className="px-1.5 py-0.5 text-[11px] text-muted hover:text-[#f87171] hover:bg-white/5 cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

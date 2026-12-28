@@ -519,12 +519,22 @@ el.windowSelect.addEventListener("change", async (e) => {
   state.selectedHwnd = Number(e.target.value) || null;
   await refreshPreview();
   if (state.projectorLive) await applyFullProjectorUpdate();
+  if (state.floatingCropActive && state.selectedHwnd) {
+    try {
+      await invoke("show_floating_crop", { config: buildConfig() });
+    } catch {}
+  }
 });
 
 el.chkClientArea.addEventListener("change", async (e) => {
   state.clientAreaOnly = e.target.checked;
   await refreshPreview();
   if (state.projectorLive) await applyFullProjectorUpdate();
+  if (state.floatingCropActive && state.selectedHwnd) {
+    try {
+      await invoke("show_floating_crop", { config: buildConfig() });
+    } catch {}
+  }
 });
 
 el.btnRefreshPreview.addEventListener("click", refreshPreview);
@@ -677,6 +687,36 @@ if (window.__TAURI__?.event?.listen) {
         state.scaleMode = mode;
         syncScaleButtons();
         scheduleLiveUpdate();
+      }
+    } else if (typeof action === "string" && action.startsWith("save_preset:")) {
+      try {
+        const item = JSON.parse(action.slice(12));
+        if (item && item.name && item.crop) {
+          const list = loadPresets();
+          list.push(item);
+          savePresets(list);
+          renderPresets();
+          showToast(`Preset "${item.name}" disimpan dari Floating.`);
+        }
+      } catch {}
+    } else if (typeof action === "string" && action.startsWith("delete_preset:")) {
+      const idx = Number(action.slice(14));
+      if (Number.isInteger(idx) && idx >= 0) {
+        const next = loadPresets().filter((_, i) => i !== idx);
+        savePresets(next);
+        renderPresets();
+      }
+    } else if (typeof action === "string" && action.startsWith("load_preset:")) {
+      const idx = Number(action.slice(12));
+      const p = loadPresets()[idx];
+      if (p) {
+        state.crop = { ...p.crop };
+        state.scaleMode = p.scaleMode || "fit";
+        syncScaleButtons();
+        clampCrop();
+        renderCropOverlay();
+        scheduleLiveUpdate();
+        showToast(`Preset "${p.name}" diterapkan.`);
       }
     }
   });
