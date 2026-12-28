@@ -1,17 +1,27 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Lock, Unlock, Scissors, Snowflake, EyeOff, Tv, X } from "lucide-react";
 import { CropRect } from "../types/projector";
 import { clampCrop, MIN_CROP_SIZE } from "../utils/projector";
 
 interface CropStageProps {
   previewUrl: string | null;
   liveStream: MediaStream | null;
+  sourceTitle: string;
   sourceWidth: number;
   sourceHeight: number;
   crop: CropRect;
   clientAreaOnly: boolean;
+  floatingCropActive: boolean;
+  projectorLive: boolean;
+  frozen: boolean;
+  blackout: boolean;
   onChangeCrop: (next: CropRect) => void;
   onZoomPreset: () => void;
   onResetCrop: () => void;
+  onToggleFloatingCrop: () => void;
+  onToggleProjector: () => void;
+  onToggleFreeze: () => void;
+  onToggleBlackout: () => void;
   onMediaDimensions: (w: number, h: number) => void;
   toast: { message: string; isError: boolean } | null;
 }
@@ -32,19 +42,30 @@ const HANDLES: { dir: Exclude<HandleDir, "move">; className: string }[] = [
 export const CropStage: React.FC<CropStageProps> = ({
   previewUrl,
   liveStream,
+  sourceTitle,
   sourceWidth,
   sourceHeight,
   crop,
   clientAreaOnly,
+  floatingCropActive,
+  projectorLive,
+  frozen,
+  blackout,
   onChangeCrop,
   onZoomPreset,
   onResetCrop,
+  onToggleFloatingCrop,
+  onToggleProjector,
+  onToggleFreeze,
+  onToggleBlackout,
   onMediaDimensions,
   toast,
 }) => {
   const stageWrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [dispSize, setDispSize] = useState({ width: 0, height: 0 });
+  const [overlayLocked, setOverlayLocked] = useState(false);
+
   const dragRef = useRef<{
     dir: HandleDir;
     startX: number;
@@ -53,6 +74,13 @@ export const CropStage: React.FC<CropStageProps> = ({
   } | null>(null);
 
   const hasSource = Boolean(liveStream || previewUrl);
+
+  // Reset lock state whenever floating mode is toggled off
+  useEffect(() => {
+    if (!floatingCropActive) {
+      setOverlayLocked(false);
+    }
+  }, [floatingCropActive]);
 
   // Attach live MediaStream when capturing a real window/tab
   useEffect(() => {
@@ -104,7 +132,7 @@ export const CropStage: React.FC<CropStageProps> = ({
   const yRound = Math.round(crop.y);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!sourceWidth || !sourceHeight) return;
+    if (!sourceWidth || !sourceHeight || overlayLocked) return;
     const target = e.target as HTMLElement;
     const dir = (target.dataset?.dir as HandleDir) || "move";
     dragRef.current = {
@@ -158,7 +186,6 @@ export const CropStage: React.FC<CropStageProps> = ({
     onChangeCrop(clampCrop(next, sourceWidth, sourceHeight));
   };
 
-  // Optional subtle client-area frame inset visual when toggled
   const mediaClipStyle = clientAreaOnly
     ? { clipPath: "inset(2% 0.5% 0% 0.5%)" }
     : undefined;
@@ -177,6 +204,14 @@ export const CropStage: React.FC<CropStageProps> = ({
           <span>
             Crop: {wRound} × {hRound} px
           </span>
+          {floatingCropActive && (
+            <>
+              <span aria-hidden="true">&bull;</span>
+              <span className="text-[#fca5a5] font-semibold">
+                Overlay Floating Aktif
+              </span>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -214,7 +249,11 @@ export const CropStage: React.FC<CropStageProps> = ({
           </div>
         ) : (
           <div
-            className="relative inline-block shadow-[0_18px_48px_rgba(0,0,0,0.6)] border border-[#2b3140] leading-none"
+            className={`relative inline-block shadow-[0_18px_48px_rgba(0,0,0,0.6)] leading-none ${
+              floatingCropActive
+                ? "border-2 border-dashed border-crop/80"
+                : "border border-[#2b3140]"
+            }`}
             style={{
               width: dispSize.width || "auto",
               height: dispSize.height || "auto",
@@ -261,11 +300,105 @@ export const CropStage: React.FC<CropStageProps> = ({
               )
             )}
 
-            {/* Dimmed areas outside crop box */}
+            {/* Floating Mini-Toolbar attached directly on top of the source window */}
+            {floatingCropActive && (
+              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[#13161c]/92 border border-white/15 shadow-[0_10px_28px_rgba(0,0,0,0.65)] backdrop-blur-sm whitespace-nowrap">
+                <span className="text-[10.5px] font-bold text-[#fca5a5] pr-1.5 border-r border-white/15 max-w-[140px] truncate">
+                  {sourceTitle}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setOverlayLocked((v) => !v)}
+                  title={
+                    overlayLocked
+                      ? "Buka kunci untuk geser/ubah ukuran kotak crop"
+                      : "Kunci bingkai agar klik tembus ke aplikasi Zoom"
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-[5px] text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    overlayLocked
+                      ? "bg-accent text-white"
+                      : "bg-[#222733] hover:bg-[#2b3140] text-text"
+                  }`}
+                >
+                  {overlayLocked ? (
+                    <Lock className="w-3 h-3" />
+                  ) : (
+                    <Unlock className="w-3 h-3" />
+                  )}
+                  <span>{overlayLocked ? "Tembus Zoom" : "Atur Crop"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onZoomPreset}
+                  title="Potong bar atas & bawah Zoom"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-[5px] bg-[#222733] hover:bg-[#2b3140] text-text text-[10.5px] font-semibold transition-colors cursor-pointer"
+                >
+                  <Scissors className="w-3 h-3" />
+                  <span>Potong Bar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleFreeze}
+                  title="Bekukan frame (Ctrl + F)"
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-[5px] text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    frozen
+                      ? "bg-warn text-white"
+                      : "bg-[#222733] hover:bg-[#2b3140] text-text"
+                  }`}
+                >
+                  <Snowflake className="w-3 h-3" />
+                  <span>Beku</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleBlackout}
+                  title="Layar hitam (Ctrl + B)"
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-[5px] text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    blackout
+                      ? "bg-danger text-white"
+                      : "bg-[#222733] hover:bg-[#2b3140] text-text"
+                  }`}
+                >
+                  <EyeOff className="w-3 h-3" />
+                  <span>Hitam</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleProjector}
+                  title="Tampilkan / Hentikan Proyektor (Ctrl + P)"
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-[5px] text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    projectorLive
+                      ? "bg-[#16a34a] text-white"
+                      : "bg-primary hover:bg-primary-hover text-white"
+                  }`}
+                >
+                  <Tv className="w-3 h-3" />
+                  <span>{projectorLive ? "Live" : "Tayang"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleFloatingCrop}
+                  title="Tutup Overlay Floating (Ctrl + G)"
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-[5px] text-muted hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Dimmed areas outside crop box (lighter when floating crop is active) */}
             {dispSize.width > 0 && dispSize.height > 0 && (
               <>
                 <div
-                  className="absolute bg-black/58 pointer-events-none"
+                  className={`absolute pointer-events-none transition-colors ${
+                    floatingCropActive ? "bg-black/28" : "bg-black/58"
+                  }`}
                   style={{
                     left: 0,
                     top: 0,
@@ -274,7 +407,9 @@ export const CropStage: React.FC<CropStageProps> = ({
                   }}
                 />
                 <div
-                  className="absolute bg-black/58 pointer-events-none"
+                  className={`absolute pointer-events-none transition-colors ${
+                    floatingCropActive ? "bg-black/28" : "bg-black/58"
+                  }`}
                   style={{
                     left: 0,
                     top: boxTop + boxHeight,
@@ -283,7 +418,9 @@ export const CropStage: React.FC<CropStageProps> = ({
                   }}
                 />
                 <div
-                  className="absolute bg-black/58 pointer-events-none"
+                  className={`absolute pointer-events-none transition-colors ${
+                    floatingCropActive ? "bg-black/28" : "bg-black/58"
+                  }`}
                   style={{
                     left: 0,
                     top: boxTop,
@@ -292,7 +429,9 @@ export const CropStage: React.FC<CropStageProps> = ({
                   }}
                 />
                 <div
-                  className="absolute bg-black/58 pointer-events-none"
+                  className={`absolute pointer-events-none transition-colors ${
+                    floatingCropActive ? "bg-black/28" : "bg-black/58"
+                  }`}
                   style={{
                     left: boxLeft + boxWidth,
                     top: boxTop,
@@ -307,7 +446,11 @@ export const CropStage: React.FC<CropStageProps> = ({
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
-                  className="absolute border-2 border-crop shadow-[0_0_0_1px_rgba(0,0,0,0.65)] cursor-move touch-none"
+                  className={`absolute border-2 shadow-[0_0_0_1px_rgba(0,0,0,0.65)] touch-none ${
+                    overlayLocked
+                      ? "border-[#4ade80] pointer-events-none"
+                      : "border-crop cursor-move"
+                  }`}
                   style={{
                     left: boxLeft,
                     top: boxTop,
@@ -315,16 +458,23 @@ export const CropStage: React.FC<CropStageProps> = ({
                     height: boxHeight,
                   }}
                 >
-                  <div className="absolute -top-[22px] -left-[2px] bg-crop text-white text-[10px] font-bold px-1.5 py-[2px] rounded-t-[4px] leading-[1.4] whitespace-nowrap pointer-events-none tabular-nums">
-                    {wRound} × {hRound}
+                  <div
+                    className={`absolute -top-[22px] -left-[2px] text-white text-[10px] font-bold px-1.5 py-[2px] rounded-t-[4px] leading-[1.4] whitespace-nowrap pointer-events-none tabular-nums ${
+                      overlayLocked ? "bg-[#16a34a]" : "bg-crop"
+                    }`}
+                  >
+                    {overlayLocked
+                      ? `TERKUNCI · ${wRound} × ${hRound}`
+                      : `${wRound} × ${hRound}`}
                   </div>
-                  {HANDLES.map((h) => (
-                    <div
-                      key={h.dir}
-                      data-dir={h.dir}
-                      className={`absolute w-3 h-3 bg-white border-2 border-crop rounded-[3px] ${h.className}`}
-                    />
-                  ))}
+                  {!overlayLocked &&
+                    HANDLES.map((h) => (
+                      <div
+                        key={h.dir}
+                        data-dir={h.dir}
+                        className={`absolute w-3 h-3 bg-white border-2 border-crop rounded-[3px] ${h.className}`}
+                      />
+                    ))}
                 </div>
               </>
             )}
@@ -387,8 +537,8 @@ export const CropStage: React.FC<CropStageProps> = ({
           />
         </div>
         <span className="ml-auto text-[11px] text-muted whitespace-nowrap hidden lg:inline">
-          Ctrl+P Proyektor &bull; Ctrl+B Hitam &bull; Ctrl+F Beku &bull; Ctrl+R
-          Refresh
+          Ctrl+P Proyektor &bull; Ctrl+G Floating &bull; Ctrl+B Hitam &bull;
+          Ctrl+F Beku &bull; Ctrl+R Refresh
         </span>
       </footer>
 

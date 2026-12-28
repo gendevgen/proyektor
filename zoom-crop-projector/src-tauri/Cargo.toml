@@ -1,12 +1,12 @@
 [package]
-name = "zoom-crop-projector"
+name = "gendev-crop-proyektor"
 version = "1.0.0"
-description = "Crop jendela Zoom & tampilkan murni ke proyektor (Win+P Extend) dengan akselerasi DWM super ringan"
-authors = ["Gereja Oikumene Media Team"]
+description = "gendev Crop Proyektor — Crop jendela Zoom langsung via floating overlay & tampilkan murni ke proyektor (Win+P Extend) dengan akselerasi DWM super ringan"
+authors = ["gendev"]
 edition = "2021"
 
 [lib]
-name = "zoom_crop_projector_lib"
+name = "gendev_crop_proyektor_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

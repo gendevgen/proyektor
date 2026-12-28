@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ZoomCrop Projector — Panel Operator</title>
+  <title>gendev Crop Proyektor — Panel Operator</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -11,13 +11,16 @@
     <div class="brand">
       <div class="logo-dot"></div>
       <div>
-        <h1>ZoomCrop Projector</h1>
-        <p class="subtitle">Mode DWM Ringan &bull; Khusus Proyektor Extend</p>
+        <h1>gendev Crop Proyektor</h1>
+        <p class="subtitle">Crop Floating Sumber &bull; Khusus Proyektor Extend</p>
       </div>
     </div>
 
     <div class="topbar-actions">
       <span id="liveBadge" class="status-badge offline">STANDBY</span>
+      <button id="btnFloatingCrop" class="btn btn-dark" title="Crop floating langsung di atas jendela sumber (Ctrl + G)">
+        Crop Floating
+      </button>
       <button id="btnBlackout" class="btn btn-dark" title="Pintasan: Ctrl + B">
         <span class="dot-sm"></span> Layar Hitam
       </button>
@@ -60,6 +63,10 @@
         </div>
 
         <select id="windowSelect" class="input"></select>
+
+        <button id="btnFloatingCropSide" class="btn btn-dark full" title="Munculkan bingkai crop melayang langsung di atas Zoom (Ctrl + G)">
+          Crop Floating di Sumber
+        </button>
 
         <label class="checkbox-row">
           <input type="checkbox" id="chkClientArea" />
@@ -173,7 +180,7 @@
           <label for="inH">Tinggi</label>
           <input id="inH" type="number" min="16" value="720" />
         </div>
-        <span class="shortcut-hint">Ctrl+P Proyektor &bull; Ctrl+B Hitam &bull; Ctrl+F Beku &bull; Ctrl+R Refresh</span>
+        <span class="shortcut-hint">Ctrl+P Proyektor &bull; Ctrl+G Floating &bull; Ctrl+B Hitam &bull; Ctrl+F Beku &bull; Ctrl+R Refresh</span>
       </footer>
 
       <div id="toast" class="toast hidden"></div>

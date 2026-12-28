@@ -39,7 +39,7 @@ function StandaloneProjectorRoute() {
   });
 
   useEffect(() => {
-    document.title = "ZoomCrop Output";
+    document.title = "gendev Crop Proyektor — Output";
     if (typeof BroadcastChannel === "undefined") return;
     const ch = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
     ch.onmessage = (event: MessageEvent<ProjectionStateMessage>) => {
@@ -55,7 +55,7 @@ function StandaloneProjectorRoute() {
     <div className="w-full h-full bg-black relative">
       {!payload.active ? (
         <div className="w-full h-full flex items-center justify-center text-[#4b5563] text-[13px] select-none">
-          Menunggu sinyal dari Panel Operator ZoomCrop Projector...
+          Menunggu sinyal dari Panel Operator gendev Crop Proyektor...
         </div>
       ) : (
         <ProjectorCanvas
@@ -101,6 +101,7 @@ function OperatorPanel() {
   const [clientAreaOnly, setClientAreaOnly] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [projectorLive, setProjectorLive] = useState(false);
+  const [floatingCropActive, setFloatingCropActive] = useState(false);
   const [presets, setPresets] = useState<CropPreset[]>(() => loadPresets());
   const [toast, setToast] = useState<{
     message: string;
@@ -385,6 +386,22 @@ function OperatorPanel() {
     }
   }, [projectorLive, activeWindow, selectedMonitorId, showToast]);
 
+  const handleToggleFloatingCrop = useCallback(() => {
+    if (!activeWindow) {
+      showToast("Pilih jendela sumber terlebih dahulu.", true);
+      return;
+    }
+    setFloatingCropActive((prev) => {
+      const next = !prev;
+      showToast(
+        next
+          ? "Crop Floating aktif di atas jendela sumber! Di aplikasi .exe Windows, bingkai ini melayang langsung di atas Zoom."
+          : "Crop Floating ditutup."
+      );
+      return next;
+    });
+  }, [activeWindow, showToast]);
+
   const handleToggleBlackout = useCallback(() => {
     setBlackout((prev) => !prev);
   }, []);
@@ -474,6 +491,9 @@ function OperatorPanel() {
       if (key === "p") {
         e.preventDefault();
         handleToggleProjector();
+      } else if (key === "g") {
+        e.preventDefault();
+        handleToggleFloatingCrop();
       } else if (key === "b") {
         e.preventDefault();
         handleToggleBlackout();
@@ -491,6 +511,7 @@ function OperatorPanel() {
   }, [
     projectorLive,
     handleToggleProjector,
+    handleToggleFloatingCrop,
     handleToggleBlackout,
     handleToggleFreeze,
     handleRefreshPreview,
@@ -501,8 +522,10 @@ function OperatorPanel() {
     <div className="w-full h-full flex flex-col bg-bg text-text overflow-hidden">
       <TopBar
         projectorLive={projectorLive}
+        floatingCropActive={floatingCropActive}
         blackout={blackout}
         frozen={frozen}
+        onToggleFloatingCrop={handleToggleFloatingCrop}
         onToggleBlackout={handleToggleBlackout}
         onToggleFreeze={handleToggleFreeze}
         onToggleProjector={handleToggleProjector}
@@ -524,6 +547,8 @@ function OperatorPanel() {
           onSelectWindow={setSelectedWindowId}
           onCaptureScreen={handleCaptureScreen}
           onUploadImage={handleUploadImage}
+          floatingCropActive={floatingCropActive}
+          onToggleFloatingCrop={handleToggleFloatingCrop}
           clientAreaOnly={clientAreaOnly}
           onToggleClientArea={setClientAreaOnly}
           onRefreshPreview={handleRefreshPreview}
@@ -545,13 +570,22 @@ function OperatorPanel() {
         <CropStage
           previewUrl={activePreviewUrl}
           liveStream={activeStream}
+          sourceTitle={activeWindow?.title ?? "Jendela Sumber"}
           sourceWidth={sourceWidth}
           sourceHeight={sourceHeight}
           crop={crop}
           clientAreaOnly={clientAreaOnly}
+          floatingCropActive={floatingCropActive}
+          projectorLive={projectorLive}
+          frozen={frozen}
+          blackout={blackout}
           onChangeCrop={setCrop}
           onZoomPreset={handleZoomPreset}
           onResetCrop={handleResetCrop}
+          onToggleFloatingCrop={handleToggleFloatingCrop}
+          onToggleProjector={handleToggleProjector}
+          onToggleFreeze={handleToggleFreeze}
+          onToggleBlackout={handleToggleBlackout}
           onMediaDimensions={handleMediaDimensions}
           toast={toast}
         />

@@ -204,4 +204,4 @@ export async function detectMonitors(allowPrompt = false): Promise<{
   return { monitors, usedNativeMultiScreen: false };
 }
 
-export const BROADCAST_CHANNEL_NAME = "zoomcrop_projector_channel_v1";
+export const BROADCAST_CHANNEL_NAME = "gendev_crop_proyektor_channel_v1";

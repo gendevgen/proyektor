@@ -1,9 +1,12 @@
 import React from "react";
+import { Scan } from "lucide-react";
 
 interface TopBarProps {
   projectorLive: boolean;
+  floatingCropActive: boolean;
   blackout: boolean;
   frozen: boolean;
+  onToggleFloatingCrop: () => void;
   onToggleBlackout: () => void;
   onToggleFreeze: () => void;
   onToggleProjector: () => void;
@@ -11,8 +14,10 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   projectorLive,
+  floatingCropActive,
   blackout,
   frozen,
+  onToggleFloatingCrop,
   onToggleBlackout,
   onToggleFreeze,
   onToggleProjector,
@@ -45,10 +50,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         />
         <div className="min-w-0">
           <h1 className="text-[15px] font-bold tracking-[-0.01em] text-text leading-tight whitespace-nowrap">
-            ZoomCrop Projector
+            gendev Crop Proyektor
           </h1>
           <p className="text-[11px] text-muted leading-tight whitespace-nowrap truncate">
-            Mode DWM Ringan &bull; Khusus Proyektor Extend
+            Crop Floating Sumber &bull; Khusus Proyektor Extend
           </p>
         </div>
       </div>
@@ -59,6 +64,20 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           {badgeText}
         </span>
+
+        <button
+          type="button"
+          onClick={onToggleFloatingCrop}
+          title="Tampilkan bingkai crop floating langsung di atas jendela sumber (Ctrl + G)"
+          className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            floatingCropActive
+              ? "bg-crop/20 border-crop text-[#fecaca]"
+              : "bg-[#222733] border-[#2f3646] text-text hover:bg-[#2b3140]"
+          }`}
+        >
+          <Scan className="w-3.5 h-3.5 shrink-0" />
+          <span>Crop Floating</span>
+        </button>
 
         <button
           type="button"

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { RotateCw, Upload, MonitorUp } from "lucide-react";
+import { RotateCw, Upload, MonitorUp, Scan } from "lucide-react";
 import {
   CropPreset,
   MonitorInfo,
@@ -19,6 +19,8 @@ interface SidebarProps {
   onSelectWindow: (windowId: string) => void;
   onCaptureScreen: () => void;
   onUploadImage: (file: File) => void;
+  floatingCropActive: boolean;
+  onToggleFloatingCrop: () => void;
   clientAreaOnly: boolean;
   onToggleClientArea: (checked: boolean) => void;
   onRefreshPreview: () => void;
@@ -55,6 +57,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectWindow,
   onCaptureScreen,
   onUploadImage,
+  floatingCropActive,
+  onToggleFloatingCrop,
   clientAreaOnly,
   onToggleClientArea,
   onRefreshPreview,
@@ -204,6 +208,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="hidden"
           />
         </div>
+
+        <button
+          type="button"
+          onClick={onToggleFloatingCrop}
+          title="Munculkan bingkai & toolbar crop melayang langsung di atas aplikasi Zoom (Ctrl + G)"
+          className={`w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-[7px] border text-[12px] font-semibold transition-colors cursor-pointer ${
+            floatingCropActive
+              ? "bg-crop hover:bg-[#e03329] border-crop text-white"
+              : "bg-crop/14 hover:bg-crop/24 border-crop/45 text-[#fecaca]"
+          }`}
+        >
+          <Scan className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            {floatingCropActive
+              ? "Tutup Crop Floating"
+              : "Crop Floating di Sumber"}
+          </span>
+        </button>
 
         <label className="flex items-center gap-2 text-[11.5px] text-[#cbd5e1] cursor-pointer">
           <input

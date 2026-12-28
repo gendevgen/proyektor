@@ -1,6 +1,6 @@
 {
-  "name": "ZoomCrop Projector",
-  "description": "Panel operator untuk memotong (crop) area video Zoom atau jendela layar dan menampilkannya murni ke proyektor Extend.",
+  "name": "gendev Crop Proyektor",
+  "description": "Panel operator gendev Crop Proyektor untuk memotong (crop) area video Zoom atau jendela layar langsung via floating crop dan menampilkannya murni ke proyektor Extend.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

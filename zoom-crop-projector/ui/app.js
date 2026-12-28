@@ -15,15 +15,19 @@ const state = {
   clickThrough: true,
   clientAreaOnly: false,
   projectorLive: false,
+  floatingCropActive: false,
   autoRefreshTimer: null,
   liveUpdateTimer: null,
 };
 
-const PRESETS_KEY = "zoomcrop_presets_v1";
+const PRESETS_KEY = "gendev_crop_presets_v1";
+const LEGACY_PRESETS_KEY = "zoomcrop_presets_v1";
 
 // DOM references
 const el = {
   liveBadge: document.getElementById("liveBadge"),
+  btnFloatingCrop: document.getElementById("btnFloatingCrop"),
+  btnFloatingCropSide: document.getElementById("btnFloatingCropSide"),
   btnBlackout: document.getElementById("btnBlackout"),
   btnFreeze: document.getElementById("btnFreeze"),
   btnToggleProjector: document.getElementById("btnToggleProjector"),
@@ -117,6 +121,11 @@ function updateStatusUI() {
 
   el.btnBlackout.classList.toggle("active-danger", state.blackout);
   el.btnFreeze.classList.toggle("active-warn", state.frozen);
+  el.btnFloatingCrop.classList.toggle("active-danger", state.floatingCropActive);
+  el.btnFloatingCropSide.classList.toggle("active-danger", state.floatingCropActive);
+  el.btnFloatingCropSide.textContent = state.floatingCropActive
+    ? "Tutup Crop Floating"
+    : "Crop Floating di Sumber";
 }
 
 // Monitor Management & Win+P Extend
@@ -404,10 +413,40 @@ async function toggleFreeze() {
   }
 }
 
+async function toggleFloatingCrop() {
+  if (state.floatingCropActive) {
+    try {
+      await invoke("hide_floating_crop");
+      state.floatingCropActive = false;
+      updateStatusUI();
+      showToast("Crop Floating ditutup.");
+    } catch (err) {
+      showToast(String(err), true);
+    }
+    return;
+  }
+  if (!state.selectedHwnd) {
+    showToast("Pilih jendela Zoom terlebih dahulu.", true);
+    return;
+  }
+  try {
+    await invoke("show_floating_crop", { config: buildConfig() });
+    state.floatingCropActive = true;
+    updateStatusUI();
+    showToast("Crop Floating muncul langsung di atas jendela Zoom!");
+  } catch (err) {
+    showToast(String(err), true);
+  }
+}
+
 // Presets (localStorage)
 function loadPresets() {
   try {
-    return JSON.parse(localStorage.getItem(PRESETS_KEY) || "[]");
+    return JSON.parse(
+      localStorage.getItem(PRESETS_KEY) ||
+        localStorage.getItem(LEGACY_PRESETS_KEY) ||
+        "[]"
+    );
   } catch {
     return [];
   }
@@ -516,6 +555,8 @@ el.chkClickThrough.addEventListener("change", (e) => {
   scheduleLiveUpdate();
 });
 
+el.btnFloatingCrop.addEventListener("click", toggleFloatingCrop);
+el.btnFloatingCropSide.addEventListener("click", toggleFloatingCrop);
 el.btnToggleProjector.addEventListener("click", toggleProjector);
 el.btnBlackout.addEventListener("click", toggleBlackout);
 el.btnFreeze.addEventListener("click", toggleFreeze);
@@ -590,6 +631,9 @@ window.addEventListener("keydown", (e) => {
   if (key === "p") {
     e.preventDefault();
     toggleProjector();
+  } else if (key === "g") {
+    e.preventDefault();
+    toggleFloatingCrop();
   } else if (key === "b") {
     e.preventDefault();
     toggleBlackout();
@@ -606,6 +650,29 @@ window.addEventListener("resize", () => {
   fitPreviewImage();
   renderCropOverlay();
 });
+
+// Sync events from Floating Crop Overlay window
+if (window.__TAURI__?.event?.listen) {
+  window.__TAURI__.event.listen("crop-changed-from-overlay", (event) => {
+    const c = event.payload;
+    if (!c) return;
+    state.crop = { x: c.x, y: c.y, width: c.width, height: c.height };
+    clampCrop();
+    renderCropOverlay();
+  });
+
+  window.__TAURI__.event.listen("overlay-closed", () => {
+    state.floatingCropActive = false;
+    updateStatusUI();
+  });
+
+  window.__TAURI__.event.listen("overlay-action", async (event) => {
+    const action = event.payload;
+    if (action === "toggle_projector") await toggleProjector();
+    else if (action === "toggle_blackout") await toggleBlackout();
+    else if (action === "toggle_freeze") await toggleFreeze();
+  });
+}
 
 // Initial Boot
 (async function init() {

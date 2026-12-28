@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ZoomCrop Projector",
+  "productName": "gendev Crop Proyektor",
   "version": "1.0.0",
-  "identifier": "id.media.zoomcropprojector",
+  "identifier": "id.gendev.cropproyektor",
   "build": {
     "frontendDist": "../ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "ZoomCrop Projector — Panel Operator",
+        "title": "gendev Crop Proyektor — Panel Operator",
         "url": "index.html",
         "width": 1080,
         "height": 740,
@@ -22,11 +22,25 @@
       },
       {
         "label": "projector",
-        "title": "ZoomCrop Output",
+        "title": "gendev Crop Proyektor — Output",
         "url": "projector.html",
         "width": 1280,
         "height": 720,
         "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "shadow": false
+      },
+      {
+        "label": "crop_overlay",
+        "title": "gendev Crop Floating",
+        "url": "overlay.html",
+        "width": 1280,
+        "height": 720,
+        "decorations": false,
+        "transparent": true,
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "resizable": false,
